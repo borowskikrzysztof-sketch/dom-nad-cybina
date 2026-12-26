@@ -8,6 +8,7 @@
 | Kod aplikacji ↔ prawdziwy Supabase Auth 2.200 i PostgREST 16.8 | `npm run test:live` | 14/14 |
 | Cała aplikacja w przeglądarce (demo) | `npm run test:e2e` | 13/13 |
 | Typy TypeScript, pakiety JS iOS/Android/web, `expo prebuild` | – | bez błędów |
+| Prawdziwy APK na emulatorze Androida 14: ekrany, GPS przy wygaszonym ekranie, zabicie procesu | `tests/android/smoke.py` (GitHub Actions) | wynik w zakładce Actions |
 
 Co obejmują m.in.: błąd dystansu (< 10% przy zwykłym szumie, < 17% z zanikami sygnału), odrzucanie skoków prędkości, samochód i chodzenie poza statystykami, odzyskanie sesji po zabiciu procesu, ponowna wysyłka bez duplikatów, rejestracja z kodem, reset hasła, przełączanie kont, brak dostępu obcych do pozycji, usunięcie konta.
 

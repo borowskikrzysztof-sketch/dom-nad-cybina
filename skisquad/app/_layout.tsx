@@ -1,5 +1,11 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, Inter_800ExtraBold_Italic, useFonts } from '@expo-google-fonts/inter';
-import { SourceSerif4_700Bold } from '@expo-google-fonts/source-serif-4';
+import { useFonts } from 'expo-font';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
+import { Inter_800ExtraBold_Italic } from '@expo-google-fonts/inter/800ExtraBold_Italic';
+import { SourceSerif4_700Bold } from '@expo-google-fonts/source-serif-4/700Bold';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
