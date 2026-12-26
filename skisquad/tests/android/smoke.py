@@ -63,7 +63,8 @@ def main(apk):
     sh('settings put secure location_mode 3'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000')
     adb('install', '-g', apk, timeout=240); adb('logcat', '-c')
     sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
-    tap('Uruchom tryb demo', timeout=120, scroll=True)
+    # przewijamy dopiero, gdy aplikacja jest na wierzchu – inaczej gest otwiera szufladę Androida
+    find('^Zaloguj się$', 120); tap('Uruchom tryb demo', scroll=True)
     start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
 
     link('ustawienia'); tap('Używaj prawdziwego GPS', scroll=True); time.sleep(1); shot('04-ustawienia')
@@ -119,7 +120,7 @@ if __name__ == '__main__':
         def diag(name, *a):
             try: return f'\n--- {name}\n' + adb(*a, check=False, timeout=25)[-2500:]
             except Exception as x: return f'\n--- {name}: {type(x).__name__}'
-        err += diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
+        err += diag('APLIKACJA', 'shell', f'pidof {PKG}; dumpsys activity exit-info {PKG} | head -25; dumpsys activity activities | grep -m3 Resumed') + diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
         try: err += '\n--- EMULATOR\n' + open('emulator.log', errors='replace').read()[-2500:] + subprocess.run('adb devices; ps aux | grep [q]emu | cut -c1-120; free -m; dmesg 2>/dev/null | tail -5', shell=True, capture_output=True, timeout=20).stdout.decode()
         except Exception as x: err += f'\n--- EMULATOR: {x}'
         try: shot('99-blad')
