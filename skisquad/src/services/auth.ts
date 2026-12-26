@@ -29,6 +29,8 @@ export async function signUp(email: string, password: string, name: string, cons
 export async function verify(email: string, token: string, type: 'signup' | 'recovery') { need(); const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: type === 'signup' ? 'email' : 'recovery' }); chk(error); if (type === 'signup') await enter(data.session); }
 export async function sendReset(email: string) { need(); const { error } = await supabase.auth.resetPasswordForEmail(email.trim()); chk(error); }
 export async function setPassword(password: string) { need(); const { error } = await supabase.auth.updateUser({ password }); chk(error); const { data } = await supabase.auth.getSession(); await enter(data.session); }
+/** Zmiana hasła zalogowanej osoby – bez przeładowania konta, więc nie przerywa jazdy. */
+export async function changePassword(password: string) { need(); const { error } = await supabase.auth.updateUser({ password }); chk(error); }
 export async function resend(email: string) { need(); const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() }); chk(error); }
 
 async function oauth(provider: 'google' | 'apple') {

@@ -66,14 +66,6 @@ def main(apk):
     tap('Uruchom tryb demo', timeout=120, scroll=True)
     start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
 
-    for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:
-        link(path); find(rx); shot('02-' + path); alive()
-    say('ekrany Mapa, Ranking, Profil, Osiągnięcia i Laboratorium otwierają się')
-    link('pogoda')
-    try: find(r'-?\d+\s?°', 40); say('prognoza Open-Meteo pobrana na żywo')
-    except AssertionError as e: notes.append('UWAGA pogoda: ' + str(e)[:300])
-    shot('03-pogoda')
-
     link('ustawienia'); tap('Używaj prawdziwego GPS', scroll=True); time.sleep(1); shot('04-ustawienia')
     pts = json.load(open(os.path.join(os.path.dirname(__file__), 'trasa.json')))
     fix(pts[0]); link(''); began = int(time.time() * 1000); tap('^Rozpocznij jazdę$'); time.sleep(4)
@@ -110,8 +102,14 @@ def main(apk):
     say(f"zapisane zjazdy: {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, maks. ' + str(round(r['maxSpeed'] * 3.6, 1)) + ' km/h' for r in runs)}")
     assert len(runs) == 1, 'zła liczba zjazdów'
     link('ustawienia'); find('Laboratorium GPS'); alive()
-    # na końcu: ten ekran zawieszał cały emulator, a wyniki GPS są ważniejsze
-    link('historia'); find('zjazd'); shot('08-historia'); alive(); say('ekran Historia otwiera się')
+
+    for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('historia', 'zjazd'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:
+        link(path); find(rx); shot('02-' + path); alive()
+    say('ekrany Mapa, Ranking, Profil, Historia, Osiągnięcia i Laboratorium otwierają się')
+    link('pogoda')
+    try: find(r'-?\d+\s?°', 40); say('prognoza Open-Meteo pobrana na żywo')
+    except AssertionError as e: notes.append('UWAGA pogoda: ' + str(e)[:300])
+    shot('03-pogoda')
 
 if __name__ == '__main__':
     err = None
@@ -128,4 +126,5 @@ if __name__ == '__main__':
         except Exception: pass
     clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
     print('::notice title=Emulator Android::' + clean('\n'.join(notes) or 'brak wyników'))
+    if err and 'emulator-' not in subprocess.run(['adb', 'devices'], capture_output=True, timeout=20).stdout.decode(): print('::warning title=Emulator Android::Proces emulatora zakończył się sam (awaria emulatora, nie aplikacji)' + clean('\n' + err[-1500:])); sys.exit(75)
     if err: print('::error title=Emulator Android::' + clean(err)); sys.exit(1)

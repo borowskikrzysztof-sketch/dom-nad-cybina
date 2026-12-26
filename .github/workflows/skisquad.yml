@@ -33,7 +33,7 @@ jobs:
     # Darmowy runner GitHub; plik do pobrania w zakładce Actions → Artifacts.
     # Podpis testowy – do instalacji na własnym telefonie, nie do Google Play.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,9 +70,16 @@ jobs:
           export PATH=$SDK/platform-tools:$PATH
           (yes || true) | $BIN/sdkmanager --install "$IMG" emulator platform-tools > avd.log 2>&1 || diag
           echo no | $BIN/avdmanager create avd -n ski -k "$IMG" -d pixel_6 --force >> avd.log 2>&1 || diag
-          nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          for i in $(seq 150); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ $i = 150 ] && diag; sleep 2; done
-          timeout 1200 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk
+          # Awaria samego emulatora (kod 75) to nie wynik testu: próbujemy innego sterownika grafiki. Błąd aplikacji kończy od razu.
+          for gpu in "swiftshader -feature -Vulkan" guest swiftshader_indirect; do
+            echo "== grafika: $gpu"; : > emulator.log
+            (nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu $gpu -memory 4096 >> emulator.log 2>&1; echo "EMULATOR ZAKOŃCZONY, kod $?" >> emulator.log) &
+            up=0; for i in $(seq 90); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && up=1 && break; sleep 2; done
+            if [ $up = 1 ]; then code=0; timeout 1200 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk || code=$?; else code=75; fi
+            [ $code = 75 ] || exit $code
+            tail -c 1200 emulator.log; adb emu kill 2>/dev/null || true; sleep 8
+          done
+          diag
       - if: always()
         run: bash tests/android/images.sh
       - uses: actions/upload-artifact@v4
