@@ -1,0 +1,197 @@
+import * as Battery from 'expo-battery';
+import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
+import { Barometer } from 'expo-sensors';
+import * as TaskManager from 'expo-task-manager';
+import { AppState, Platform } from 'react-native';
+import { create } from 'zustand';
+import { analyze, TrackEngine, type LiveState } from '../core/engine';
+import { dayKey, km, speed as fmtSpeed } from '../core/format';
+import { pressureToAltitude } from '../core/geo';
+import { simulateDay } from '../core/simulator';
+import type { Activity, GpsPoint, Override, Run, Segment, Session } from '../core/types';
+import { KOTELNICA } from '../data/demoBackend';
+import { openStore } from '../data/openStore';
+import type { LocalStore } from '../data/store';
+import { resortById, RESORTS } from '../services/resorts';
+import { boot, bump, newId, sync, useApp } from '../state/app';
+import { checkGps, requestGps, type GpsPermission } from './permissions';
+import { hidePresence, showPresence } from './presence';
+
+export const TASK = 'skisquad-gps';
+export const ACTIVITY_LABEL: Record<Activity, string> = { run: 'Zjazd', lift: 'Wyciąg', rest: 'Postój', walk: 'Chodzenie', car: 'Samochód', unknown: 'Rozpoznaję…' };
+export type RideState = { status: 'idle' | 'recording' | 'paused'; session: Session | null; live: LiveState | null; recoverable: Session | null; busy: boolean; simulated: boolean };
+export const useRide = create<RideState>(() => ({ status: 'idle', session: null, live: null, recoverable: null, busy: false, simulated: false }));
+const set = useRide.setState, get = useRide.getState;
+
+type Active = { scope: string; sessionId: string };
+let engine: TrackEngine | null = null, store: LocalStore | null = null, scope = '';
+let baro: { t: number; alt: number } | null = null, baroSub: { remove(): void } | null = null, sim: ReturnType<typeof setInterval> | null = null;
+let lastPush = 0, lastPresence = 0, lastUi = 0, warned = 0, lastBat = 0, battery = 1;
+const pausedMs = (s: Session, now = Date.now()) => s.pauses.reduce((a, [x, y]) => a + ((y ?? now) - x), 0);
+
+/* ---------- odbiór pomiarów ---------- */
+const toPoint = (l: Location.LocationObject): GpsPoint => ({ t: Math.round(l.timestamp), lat: l.coords.latitude, lon: l.coords.longitude, alt: l.coords.altitude ?? null, acc: l.coords.accuracy ?? 99, spd: l.coords.speed != null && l.coords.speed >= 0 ? l.coords.speed : null, hdg: l.coords.heading != null && l.coords.heading >= 0 ? l.coords.heading : null, baro: baro && Math.abs(baro.t - l.timestamp) < 5000 ? baro.alt : null, ...(l.mocked ? { mock: true } : {}) });
+
+/** Rejestrowane na najwyższym poziomie modułu – system może uruchomić samo JS bez interfejsu. */
+if (Platform.OS !== 'web') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
+  if (error || !data?.locations?.length) return;
+  await boot(); if (!engine) await attach(); if (!engine) return;
+  await ingest(data.locations.map(toPoint));
+});
+let chain: Promise<void> = Promise.resolve();
+const ingest = (p: GpsPoint[]) => (chain = chain.then(() => handle(p)).catch(() => {}));
+async function handle(batch: GpsPoint[]) {
+  const s = get().session; if (!engine || !store || !s || get().status !== 'recording') return;
+  const ok = engine.add(batch); await store.addPoints(s.id, ok);
+  const now = Date.now(), fg = AppState.currentState !== 'background';
+  if (fg && now - lastUi > 400) { lastUi = now; publish(); }
+  await Promise.all([share(ok[ok.length - 1], now), presence(now), checkBattery(now)]);
+}
+function publish() { const s = get().session; if (!engine || !s) return; engine.pausedMs = pausedMs(s); set({ live: engine.live() }); }
+
+async function share(p: GpsPoint | undefined, now: number) {
+  const { backend } = useApp.getState(); if (!p || !backend || backend.userId !== scopeUser()) return;
+  const l = engine!.live(), every = l.activity === 'rest' ? 60_000 : backend.mode === 'demo' ? 2000 : 12_000; if (now - lastPush < every) return; lastPush = now;
+  // serwer sam odrzuci zapis do ekip bez zgody; brak sieci jest tu normalny – pozycje na żywo nie są kolejkowane
+  await Promise.race([backend.publishLocation({ lat: p.lat, lon: p.lon, alt: p.alt, speed: l.speed, heading: p.hdg ?? null, accuracy: p.acc, battery, activity: l.activity }).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+}
+const scopeUser = () => (scope === 'demo' ? 'demo-krzysztof' : scope);
+async function presence(now: number, force = false) {
+  if (!useApp.getState().settings.liveActivity || (!force && now - lastPresence < 15_000)) return; lastPresence = now;
+  const s = get().session, l = engine?.live(); if (!s || !l) return;
+  const paused = get().status === 'paused';
+  await showPresence({ speed: fmtSpeed(paused ? 0 : l.speed, 0), distance: km(l.totals.runDistance), runs: l.totals.runs, status: paused ? 'Pauza' : ACTIVITY_LABEL[l.activity], startedAt: s.startedAt, paused });
+}
+async function checkBattery(now: number) {
+  if (now - lastBat < 120_000 || Platform.OS === 'web') return; lastBat = now;
+  battery = await Battery.getBatteryLevelAsync().catch(() => 1); if (battery < 0) battery = 1;
+  if (!useApp.getState().settings.batteryAlerts) return;
+  const lvl = battery <= 0.1 ? 10 : battery <= 0.2 ? 20 : 0;
+  if (lvl && (warned === 0 || lvl < warned)) { warned = lvl; await Notifications.scheduleNotificationAsync({ content: { title: `Bateria: ${Math.round(battery * 100)}%`, body: lvl === 10 ? 'Zostaw zapas na telefon alarmowy. Rozważ zakończenie nagrywania.' : 'Włącz tryb Oszczędny w ustawieniach GPS, aby dotrwać do końca dnia.' }, trigger: null }).catch(() => {}); }
+}
+
+/* ---------- źródła GPS ---------- */
+function options(): Location.LocationTaskOptions {
+  const g = useApp.getState().settings.gpsProfile;
+  return {
+    accuracy: g === 'precise' ? Location.Accuracy.Highest : Location.Accuracy.High,
+    timeInterval: g === 'precise' ? 1000 : g === 'balanced' ? 2000 : 4000,
+    // filtr odległości: na postoju system nie budzi aplikacji
+    distanceInterval: g === 'precise' ? 2 : g === 'balanced' ? 5 : 12,
+    deferredUpdatesInterval: g === 'saver' ? 15_000 : 0,
+    activityType: Location.ActivityType.OtherNavigation, pausesUpdatesAutomatically: false, showsBackgroundLocationIndicator: true,
+    foregroundService: { notificationTitle: 'SkiSquad nagrywa jazdę', notificationBody: 'GPS działa w tle. Dotknij, aby otworzyć.', notificationColor: '#0066FF', killServiceOnDestroy: false },
+  };
+}
+async function startSource(resortId: string | null) {
+  const st = useApp.getState(), useSim = Platform.OS === 'web' || (st.backend?.mode === 'demo' && !st.settings.demoRealGps);
+  set({ simulated: useSim });
+  if (useSim) return startSim(resortId);
+  await Location.startLocationUpdatesAsync(TASK, options());
+  if (st.settings.barometer && !baroSub && (await Barometer.isAvailableAsync().catch(() => false))) { Barometer.setUpdateInterval(1000); baroSub = Barometer.addListener((m) => { baro = { t: Date.now(), alt: pressureToAltitude(m.pressure) }; }); }
+}
+async function stopSource() {
+  if (sim) { clearInterval(sim); sim = null; } baroSub?.remove(); baroSub = null; baro = null;
+  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) await Location.stopLocationUpdatesAsync(TASK).catch(() => {});
+}
+/** Symulator: prawdziwe trasy ośrodka, punkty przechodzą dokładnie tę samą drogę co z GPS. */
+function startSim(resortId: string | null) {
+  const cand = [resortById(resortId), RESORTS[0]].filter(Boolean) as typeof RESORTS;
+  let day: ReturnType<typeof simulateDay> | null = null;
+  for (const r of cand) try { day = simulateDay(r, 0, 12, { seed: Math.floor(Date.now() / 1000) % 9999, skill: 0.7, spikes: true, baro: true, area: r.id === 'bialka' ? KOTELNICA : undefined }); break; } catch {}
+  if (!day) return;
+  // zaczynamy tuż przed pierwszym zjazdem, żeby od razu było co oglądać
+  const first = day.truth.find((x) => x.type === 'run')!.start - 25_000; let i = day.points.findIndex((p) => p.t >= first), clock = day.points[i].t;
+  const last = engine?.points[engine.points.length - 1]?.t ?? 0; let shift = Math.max(Date.now(), last + 1000) - clock;
+  sim = setInterval(() => {
+    clock += 1000 * useApp.getState().settings.demoSpeed; const b: GpsPoint[] = [];
+    while (i < day!.points.length && day!.points[i].t <= clock) { b.push({ ...day!.points[i], t: day!.points[i].t + shift }); i++; }
+    if (i >= day!.points.length) { shift += clock; clock = 0; i = 0; }
+    if (b.length) ingest(b);
+  }, 1000);
+}
+
+/* ---------- sterowanie ---------- */
+async function setActive(a: Active | null) { await (await openStore('device')).set('active-ride', a); }
+async function build(s: Session, st: LocalStore) {
+  const e = new TrackEngine(resortById(s.resortId), scope === 'demo'); e.overrides = s.overrides; e.pausedMs = pausedMs(s);
+  const p = await st.points(s.id); if (p.length) e.add(p); return e;
+}
+/** Podpina się do trwającej sesji po ponownym uruchomieniu procesu. */
+let attaching: Promise<void> | null = null;
+const attach = () => (attaching ??= doAttach().finally(() => { attaching = null; }));
+async function doAttach() {
+  if (engine) return; const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
+  const st = await openStore(a.scope), s = await st.session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
+  scope = a.scope; store = st; engine = await build(s, st); set({ session: s, status: s.status === 'paused' ? 'paused' : 'recording' }); publish();
+}
+/** Start aplikacji: usługa nadal działa → podłącz się; nie działa → zaproponuj odzyskanie. */
+export async function restore() {
+  if (engine) return; const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
+  const { backend } = useApp.getState(); if (backend && a.scope !== (backend.mode === 'demo' ? 'demo' : backend.userId)) return;
+  const s = await (await openStore(a.scope)).session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
+  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) return attach();
+  set({ recoverable: s });
+}
+export async function recover(resume: boolean) {
+  const s = get().recoverable; if (!s) return; set({ recoverable: null, busy: true });
+  try {
+    await attach(); if (!get().session) return;
+    if (!resume) { await finish(); return; }
+    // przerwa po awarii liczona jest jak pauza – nie zawyża czasu jazdy
+    const last = engine!.points[engine!.points.length - 1]?.t ?? s.startedAt; const n: Session = { ...get().session!, status: 'recording', pauses: [...s.pauses.map(([x, y]) => [x, y ?? last] as [number, number]), [last, Date.now()]] };
+    await store!.saveSession(n); set({ session: n, status: 'recording' }); await startSource(n.resortId);
+  } finally { set({ busy: false }); }
+}
+export async function start(): Promise<GpsPermission> {
+  if (get().status !== 'idle' || get().busy) return 'ok'; const app = useApp.getState(); if (!app.backend || !app.store) return 'denied';
+  set({ busy: true });
+  try {
+    const demoSim = Platform.OS === 'web' || (app.backend.mode === 'demo' && !app.settings.demoRealGps);
+    if (!demoSim) { let p = await checkGps(); if (p === 'denied') p = await requestGps(); if (p !== 'ok') return p; }
+    scope = app.backend.mode === 'demo' ? 'demo' : app.backend.userId; store = app.store; warned = 0; lastPush = lastPresence = 0;
+    const today = dayKey(Date.now()), trips = (await store.get<any[]>(`q:trips:${app.groupId}`)) ?? [];
+    const trip = trips.find((t) => t.startsOn <= today && t.endsOn >= today);
+    const s: Session = { id: newId(), resortId: app.resortId, tripId: app.backend.mode === 'live' ? trip?.id ?? null : 'demo-wyjazd', startedAt: Date.now(), endedAt: null, status: 'recording', pauses: [], totals: null, overrides: [], synced: false };
+    engine = new TrackEngine(resortById(s.resortId), scope === 'demo');
+    await store.saveSession(s); await setActive({ scope, sessionId: s.id }); set({ session: s, status: 'recording', live: engine.live() });
+    try { await startSource(s.resortId); } catch (e) { await store.deleteSession(s.id); await setActive(null); reset(); throw e; }
+    presence(Date.now(), true); return 'ok';
+  } finally { set({ busy: false }); }
+}
+export async function pause() {
+  const s = get().session; if (!s || !store || get().status !== 'recording') return;
+  const n: Session = { ...s, status: 'paused', pauses: [...s.pauses, [Date.now(), null]] }; set({ session: n, status: 'paused' }); await stopSource(); await store.saveSession(n); publish(); presence(Date.now(), true);
+}
+export async function resume() {
+  const s = get().session; if (!s || !store || get().status !== 'paused') return;
+  const n: Session = { ...s, status: 'recording', pauses: s.pauses.map(([a, b]) => [a, b ?? Date.now()]) }; await store.saveSession(n); set({ session: n, status: 'recording' }); await startSource(n.resortId); presence(Date.now(), true);
+}
+function reset() { engine = null; set({ status: 'idle', session: null, live: null, simulated: false }); }
+export async function finish(): Promise<string | null> {
+  const s = get().session; if (!s || !engine || !store) return null; set({ busy: true });
+  try {
+    await stopSource(); await chain;
+    const e = engine, last = e.points[e.points.length - 1]?.t ?? Date.now(), endedAt = scope === 'demo' ? Math.max(last, s.startedAt + 1000) : Math.max(last, Math.min(Date.now(), last + 600_000));
+    if (e.points.length < 5) { await store.deleteSession(s.id); await setActive(null); await hidePresence(); reset(); bump(); return null; }
+    const done: Session = { ...s, status: 'finished', endedAt, pauses: s.pauses.map(([a, b]) => [a, b ?? endedAt]) };
+    await persist(done, store, e.points); await setActive(null); await hidePresence(); reset(); bump(); sync().catch(() => {}); return done.id;
+  } finally { set({ busy: false }); }
+}
+async function persist(s: Session, st: LocalStore, points: readonly GpsPoint[]) {
+  const pm = pausedMs(s, s.endedAt!), a = analyze(points, resortById(s.resortId), s.overrides, pm), old = (await st.runs()).filter((r) => r.sessionId === s.id);
+  // niezmienione zjazdy zachowują identyfikator
+  const runs: Run[] = a.runs.map((r) => { const o = old.find((x) => x.start === r.start && x.end === r.end); return { ...r, id: o?.id ?? newId(), sessionId: s.id, resortId: s.resortId, verified: o?.manual === r.manual ? o!.verified : null, flags: o?.flags ?? [], hidden: o?.hidden }; });
+  await st.replaceRuns(s.id, runs); await st.saveSession({ ...s, synced: false, totals: { ...a.totals, totalTime: (s.endedAt! - s.startedAt - pm) / 1000 } }); await st.enqueue('session', s.id, {});
+}
+export async function loadSession(id: string) {
+  const st = useApp.getState().store; if (!st) return null; const s = await st.session(id); if (!s) return null; const points = await st.points(id);
+  return { session: s, points, ...analyze(points, resortById(s.resortId), s.overrides) };
+}
+/** Ręczna poprawka klasyfikacji: wynik jest przeliczany, oznaczany i ponownie weryfikowany przez serwer. */
+export async function reclassify(id: string, seg: Segment, type: Activity) {
+  const st = useApp.getState().store; if (!st) return; const s = await st.session(id); if (!s) return;
+  const o: Override = { start: seg.start, end: seg.end, type, at: Date.now() }; await persist({ ...s, overrides: [...s.overrides, o] }, st, await st.points(id)); bump(); sync().catch(() => {});
+}
+export async function removeSession(id: string) { const st = useApp.getState().store; if (!st) return; await st.deleteSession(id); await st.enqueue('session-delete', id, {}); bump(); sync().catch(() => {}); }

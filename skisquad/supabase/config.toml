@@ -1,0 +1,12 @@
+project_id = "skisquad"
+[db]
+major_version = 17
+[auth]
+site_url = "skisquad://"
+additional_redirect_urls = ["skisquad://**", "exp+skisquad://**"]
+minimum_password_length = 8
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+[functions.push]
+verify_jwt = false

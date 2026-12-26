@@ -1,0 +1,35 @@
+import { router } from 'expo-router';
+import { useMemo } from 'react';
+import { Linking, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { clock, km, num, runsWord } from '@/core/format';
+import { ACTIVITY_LABEL, finish, pause, resume, start, useRide } from '@/tracking/recorder';
+import { PERMISSION_TEXT } from '@/tracking/permissions';
+import { ACT_ICON, Icon } from '@/ui/icons';
+import { AreaChart, Speedometer } from '@/ui/charts';
+import { useGps, useNotices, useNow, useTone } from '@/ui/hooks';
+import { Backdrop, Brand, Button, Card, HoldButton, Pulse, T, toast } from '@/ui/kit';
+import { F, useTheme } from '@/ui/theme';
+
+export default function Jazda() {
+  const t = useTheme(), i = useSafeAreaInsets(), { width, height } = useWindowDimensions(), r = useRide(), gps = useGps(), tone = useTone(), n = useNotices(), now = useNow(1000);
+  const s = r.session, L = r.live, on = r.status !== 'idle', wall = r.simulated && L?.lastFix ? Math.max(L.lastFix, s?.startedAt ?? 0) : now, paused = s ? s.pauses.reduce((a, [x, y]) => a + ((y ?? wall) - x), 0) : 0, el = s ? (wall - s.startedAt - paused) / 1000 : 0;
+  const stale = !r.simulated && L?.lastFix ? now - L.lastFix > 8000 : false, v = r.status === 'recording' && !stale ? (L?.speed ?? 0) * 3.6 : 0, act = r.status === 'paused' ? 'Pauza' : L ? ACTIVITY_LABEL[L.activity] : 'Gotowe do startu';
+  const trace = useMemo(() => (L?.speedTrace ?? []).map(([a, b]) => [a, b * 3.6] as [number, number]), [L?.speedTrace]);
+  const go = async () => { const p = await start(); if (p !== 'ok') { toast(PERMISSION_TEXT[p][0], 'error'); if (p !== 'denied') Linking.openSettings(); } };
+  const end = async () => { const id = await finish(); if (id) router.push({ pathname: '/podsumowanie', params: { sesja: id } }); else toast('Za mało pomiarów – jazda nie została zapisana', 'error'); };
+  const size = Math.min(width - 60, 340, (height - i.top - 440) / 0.7 + 60);
+  const cell = (ic: 'timer' | 'distance' | 'mountain', val: string, unit: string, l: string) => <View style={{ flex: 1, alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`${l}: ${val} ${unit}`}><Icon name={ic} color={t.text} size={22} stroke={1.9} /><T numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: width < 350 ? 17 : 21, letterSpacing: -0.6, fontVariant: ['tabular-nums'] }}>{val}{unit ? <T style={{ fontSize: 14.5, fontFamily: F.semi }}> {unit}</T> : null}</T><T v="tiny">{l}</T></View>;
+  return <View style={{ flex: 1 }}><Backdrop height={i.top + 360} /><View style={{ paddingTop: i.top }}><Brand unread={n.unread} /></View>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 11, paddingBottom: 14, flexGrow: 1, width: '100%', maxWidth: 620, alignSelf: 'center' }}>
+      <Speedometer kmh={v} size={size} />
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: -4 }}>
+        <Card pad={0} radius={99}><View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 15, height: 38 }}>{r.status === 'recording' ? <Pulse color={t.red} size={9} /> : null}<Icon name={r.status === 'paused' ? 'pause' : L ? ACT_ICON[L.activity] : 'skier'} color={t.text} size={18} /><T style={{ fontFamily: F.semi, fontSize: 14.5 }}>{act}</T></View></Card>
+        <Card pad={0} radius={99}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, height: 38 }}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tone[gps.tone] }} /><T v="small">{r.simulated ? 'Symulator GPS' : on && gps.level ? `±${num(L?.accuracy ?? 0, 0)} m` : gps.text}</T></View></Card></View>
+      <Card pad={11}><View style={{ flexDirection: 'row' }}>{cell('timer', clock(el), '', 'Czas jazdy')}<View style={{ width: 1, backgroundColor: t.hair }} />{cell('distance', km(L?.totals.runDistance ?? 0), 'km', 'Dystans')}<View style={{ width: 1, backgroundColor: t.hair }} />{cell('mountain', String(L?.totals.runs ?? 0), '', runsWord(L?.totals.runs ?? 0))}</View></Card>
+      <Card pad={10}><AreaChart live label="Wykres prędkości" data={trace} min={0} top={40} unit="km/h" height={Math.max(118, Math.min(150, height - 700))} /></Card>
+      {on ? <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8 }}>{([['Wysokość', L?.altitude != null ? `${num(L.altitude, 0)} m` : '–'], ['W dół', `${num(L?.totals.drop ?? 0, 0)} m`], ['Śr. zjazdu', `${num((L?.totals.avgSpeed ?? 0) * 3.6, 0)} km/h`]] as const).map(([a, b]) => <View key={a} style={{ alignItems: 'center' }}><T style={{ fontFamily: F.bold }}>{b}</T><T v="tiny" color={t.soft}>{a}</T></View>)}</View> : <T v="small" color={t.soft} style={{ textAlign: 'center', paddingHorizontal: 20, lineHeight: 20 }}>Naciśnij raz i schowaj telefon. Zjazdy, wyciągi i postoje rozpoznamy automatycznie – także przy zablokowanym ekranie i bez internetu.</T>}
+    </ScrollView>
+    <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14, width: '100%', maxWidth: 620, alignSelf: 'center' }}>{on ? <><Button big kind="glass" style={{ flex: 1 }} title={r.status === 'paused' ? 'Wznów' : 'Pauza'} iconNode={<Icon name={r.status === 'paused' ? 'play' : 'pause'} color={t.text} fill={t.text} size={22} />} onPress={r.status === 'paused' ? resume : pause} /><HoldButton style={{ flex: 1.12 }} title="Zakończ" onDone={end} icon={<View style={{ width: 27, height: 27, borderRadius: 8, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 13, height: 13, borderRadius: 2.5, backgroundColor: '#F01823' }} /></View>} /></> : <Button big style={{ flex: 1 }} title="Rozpocznij jazdę" busy={r.busy} onPress={go} iconNode={<View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 15, height: 15, borderRadius: 8, backgroundColor: '#F01823' }} /></View>} />}</View>
+  </View>;
+}
