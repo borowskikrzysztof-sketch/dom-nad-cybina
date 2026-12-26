@@ -2,12 +2,13 @@
 """Test aplikacji na symulatorze iPhone'a (macOS + Maestro): start, ekrany, nagrywanie GPS w tle, odzyskanie po zabiciu procesu.
 Symulator nie podaje wysokości, więc wykrywanie zjazdów sprawdzają testy algorytmów i emulator Androida.
 Użycie: python3 tests/ios/smoke.py SkiSquad.app"""
-import glob, json, os, sqlite3, subprocess, sys, tempfile, time
+import glob, json, os, re, sqlite3, subprocess, sys, tempfile, time
 PKG, OUT, notes = 'app.skisquad.mobile', os.environ.get('SHOTS', 'shots'), []
 os.makedirs(OUT, exist_ok=True)
+plain = lambda t: re.sub(r'[^\n]*\r', '', t)
 def run(*a, check=True, timeout=240):
     r = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
-    if check and r.returncode: raise RuntimeError(f"{' '.join(a)[:120]}: {(r.stdout + r.stderr)[-900:]}")
+    if check and r.returncode: raise RuntimeError(' '.join(a)[:120] + ': ' + plain(r.stdout + r.stderr)[-2500:])
     return r.stdout
 sim = lambda *a, **k: run('xcrun', 'simctl', *a, **k)
 def say(t): notes.append(t); print('✓', t, flush=True)
@@ -17,6 +18,8 @@ def flow(name, *steps):
     finally: sim('io', 'booted', 'screenshot', f'{OUT}/{name}.png', check=False)
 see = lambda t: f'extendedWaitUntil: {{visible: ".*{t}.*", timeout: 60000}}'
 tap = lambda t: f'tapOn: "{t}"'
+# pasek zakładek: pełne dopasowanie nazwy i ponowienie, gdy ekran jeszcze się rysuje
+tab = lambda t: f'tapOn: {{text: "^{t}$", retryTapIfNoChange: true, waitToSettleTimeoutMs: 3000}}'
 def db(sql, *a):
     path = glob.glob(sim('get_app_container', 'booted', PKG, 'data').strip() + '/**/skisquad-demo.db', recursive=True)[0]
     c = sqlite3.connect(path, timeout=10); r = c.execute(sql, a).fetchall(); c.close(); return r
@@ -25,7 +28,7 @@ def main(app):
     sim('install', 'booted', app); sim('privacy', 'booted', 'grant', 'location', PKG); sim('location', 'booted', 'set', '49.38463,20.08090')
     flow('01-start', 'launchApp', see('Zaloguj się'), 'scrollUntilVisible: {element: "Uruchom tryb demo", direction: DOWN}', tap('Uruchom tryb demo'), see('Rozpocznij jazdę'))
     say('aplikacja uruchamia się na iOS, tryb demo działa')
-    flow('02-ekrany', tap('Mapa'), see('Ekipa na stoku'), tap('Ranking'), see('Maksymalna prędkość'), tap('Profil'), see('Historia zjazdów'))
+    flow('02-ekrany', tab('Mapa'), see('Warstwy mapy'), tab('Ranking'), see('Maksymalna prędkość'), tab('Profil'), see('Historia zjazdów'))
     say('zakładki Mapa, Ranking i Profil otwierają się')
     flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), 'scrollUntilVisible: {element: "Używaj prawdziwego GPS", direction: DOWN, centerElement: true}', tap('Używaj prawdziwego GPS'), 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
     began = int(time.time() * 1000)
@@ -48,7 +51,11 @@ def main(app):
 err = None
 try: main(sys.argv[1])
 except Exception as e:
-    err = f'{type(e).__name__}: {e}'; sim('io', 'booted', 'screenshot', f'{OUT}/99-blad.png', check=False)
+    err = f'{type(e).__name__}: {e}'; print('HIERARCHIA', re.sub(r'\s+', ' ', run('maestro', 'hierarchy', check=False))[:14000])
+    # rozróżnia błąd testu od martwego paska zakładek
+    try: flow('98-dotyk-w-zakladke', 'tapOn: {point: "30%,91%"}', 'waitForAnimationToEnd: {timeout: 4000}')
+    except Exception as x: err += f'\nDOTYK: {x}'[:300]
+    sim('io', 'booted', 'screenshot', f'{OUT}/99-blad.png', check=False)
     err += '\nLOG ' + sim('spawn', 'booted', 'log', 'show', '--last', '3m', '--style', 'compact', '--predicate', 'process == "SkiSquad" AND messageType >= 16', check=False)[-1800:]
 clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
 print('::notice title=Symulator iPhone::' + clean('\n'.join(notes) or 'brak wyników'))
