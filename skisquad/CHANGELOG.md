@@ -1,4 +1,9 @@
 # Historia zmian
+## 1.1.0 – 26.12.2026
+- Wersja internetowa z prawdziwymi kontami: ikona na ekranie początkowym, start bez zasięgu, dane jazdy w pamięci przeglądarki, GPS przeglądarki, tryb kieszonkowy (czarny ekran odporny na dotyk).
+- Nagrywanie przy zablokowanym iPhonie w wersji internetowej przez darmową aplikację Overland: ślad trafia na serwer ekipy, a SkiSquad zamienia go w zjazdy.
+- Import pliku GPX.
+
 ## 1.0.0 – 26.12.2026
 Pierwsza wersja: nagrywanie i rozpoznawanie zjazdów, mapa ekipy z panoramą 3D, dwa rankingi, historia z odtwarzaniem i GPX, ekipy z kodem QR, wyjazdy, zdjęcia, wydatki, skipassy, pogoda, osiągnięcia, podsumowania na Stories, tryb demo, laboratorium GPS, backend Supabase, kompilacja APK w GitHub Actions.
 

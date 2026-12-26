@@ -16,6 +16,9 @@
     "test:db": "bash scripts/test-db.sh",
     "test:cloud": "NODE_USE_ENV_PROXY=1 RUNID=$(date +%s) vitest run --config tests/cloud/vitest.config.mts --root .",
     "test:live": "bash scripts/test-db.sh live",
+    "build:pwa": "expo export -p web --output-dir dist-www && node tools/pwa.mjs dist-www $WEB_BASE",
+    "build:live": "EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54920 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(node -e \"import('./tests/live/stack.mjs').then((m)=>console.log(m.jwt({role:'anon'})))\") WEB_BASE=/skisquad expo export -p web --output-dir dist-live && node tools/pwa.mjs dist-live /skisquad",
+    "test:web": "bash scripts/test-db.sh web",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {

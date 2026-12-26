@@ -1,0 +1,36 @@
+import { chunks } from '../core/chunks';
+import type { GpsPoint } from '../core/types';
+import { api, plError, supabase } from '../data/supabase';
+import { nearestResort } from './resorts';
+import { useApp } from '../state/app';
+import { importPoints, resortOf } from '../tracking/recorder';
+/** Nagrywanie w tle przez osobną aplikację Overland (iPhone + wersja internetowa). */
+export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number };
+const rpc = async (f: string, a?: object): Promise<any> => { const { data, error } = await supabase.rpc(f, a); if (error) throw new Error(plError(error)); return data; };
+export const trackerStatus = async (): Promise<TrackerStatus> => { const r = await rpc('tracker_status'); return { on: r.on, lastAt: r.last_at ? Date.parse(r.last_at) : null, waiting: r.waiting }; };
+export const trackerOff = () => rpc('tracker_delete');
+/** Kod jest jednorazowo widoczny; ponowne włączenie unieważnia poprzedni. Klucz w adresie to publiczny klucz aplikacji. */
+export async function trackerOn() {
+  const code: string = await rpc('tracker_create'), { url, key } = api(), endpoint = `${url}/rest/v1/rpc/tracker_ingest?apikey=${key}`;
+  return { code, endpoint, link: `overland://setup?url=${encodeURIComponent(endpoint)}&device_id=${code}` };
+}
+const IDLE = 20 * 60_000, near = (p: GpsPoint) => !!nearestResort(p.lat, p.lon);
+let busy: Promise<{ runs: number; sessions: number }> | null = null;
+/** Pobiera ślad z serwera i dodaje gotowe jazdy. `now` kończy też jazdę, która właśnie trwa. */
+export const trackerImport = (now = false) => (busy ??= run(now).finally(() => { busy = null; }));
+async function run(now: boolean) {
+  const { store, backend } = useApp.getState(); let runs = 0, sessions = 0; if (!store || backend?.mode !== 'live') return { runs, sessions };
+  const all: GpsPoint[] = [];
+  for (let after = '-infinity'; ;) { const r: any[] = await rpc('tracker_fetch', { p_after: after }); for (const x of r) all.push({ t: Date.parse(x.t), lat: x.lat, lon: x.lon, alt: x.alt, acc: x.acc, spd: x.spd, hdg: x.hdg, baro: null }); if (r.length < 1000) break; after = r[r.length - 1].t; }
+  for (const c of chunks(all)) {
+    const from = c[0].t, to = c[c.length - 1].t; if (!now && Date.now() - to < IDLE) continue;
+    // Dom, praca i dojazd nas nie interesują: zostawiamy tylko odcinek od pierwszego do ostatniego punktu w ośrodku
+    let a = c.findIndex(near), b = c.length - 1; if (a >= 0) while (!near(c[b])) b--; 
+    const taken = (await store.sessions()).map((s) => [s.startedAt, s.endedAt ?? Date.now()]);
+    const p = a < 0 ? [] : c.slice(a, b + 1).filter((q) => !taken.some(([x, y]) => q.t >= x && q.t <= y));
+    for (const part of chunks(p)) if (part.length >= 20 && resortOf(part)) { const r = await importPoints(part, null); runs += r.runs; sessions++; }
+    // kasujemy dopiero po zapisaniu na urządzeniu; +1 ms, bo baza trzyma mikrosekundy
+    await rpc('tracker_ack', { p_from: new Date(from).toISOString(), p_to: new Date(to + 1).toISOString() });
+  }
+  return { runs, sessions };
+}

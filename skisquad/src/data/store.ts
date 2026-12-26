@@ -79,7 +79,7 @@ export class SqlStore implements LocalStore {
 
 /** Wersja w pamięci: podgląd w przeglądarce i testy. */
 export class MemoryStore implements LocalStore {
-  private p = new Map<string, Map<number, GpsPoint>>(); private s = new Map<string, Session>(); private r: Run[] = []; private kv = new Map<string, string>(); private q: (QueueItem & { next: number })[] = []; private n = 1;
+  protected p = new Map<string, Map<number, GpsPoint>>(); protected s = new Map<string, Session>(); protected r: Run[] = []; protected kv = new Map<string, string>(); protected q: (QueueItem & { next: number })[] = []; protected n = 1;
   async addPoints(sid: string, p: readonly GpsPoint[]) { let m = this.p.get(sid); if (!m) this.p.set(sid, (m = new Map())); for (const q of p) if (!m.has(q.t)) m.set(q.t, q); }
   async points(sid: string, a = 0, b = 9e15) { return [...(this.p.get(sid)?.values() ?? [])].filter((q) => q.t >= a && q.t <= b).sort((x, y) => x.t - y.t); }
   async saveSession(s: Session) { this.s.set(s.id, JSON.parse(JSON.stringify(s))); }

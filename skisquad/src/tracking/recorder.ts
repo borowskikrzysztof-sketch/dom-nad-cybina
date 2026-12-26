@@ -8,14 +8,16 @@ import { create } from 'zustand';
 import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
 import { pressureToAltitude } from '../core/geo';
+import { fromGpx } from '../core/gpx';
 import { simulateDay } from '../core/simulator';
 import type { Activity, GpsPoint, Override, Run, Segment, Session } from '../core/types';
 import { KOTELNICA } from '../data/demoBackend';
 import { openStore } from '../data/openStore';
 import type { LocalStore } from '../data/store';
-import { resortById, RESORTS } from '../services/resorts';
+import { nearestResort, resortById, RESORTS } from '../services/resorts';
 import { boot, bump, newId, sync, useApp } from '../state/app';
 import { checkGps, requestGps, type GpsPermission } from './permissions';
+import { watchWeb } from './webGps';
 import { hidePresence, showPresence } from './presence';
 
 export const TASK = 'skisquad-gps';
@@ -84,15 +86,19 @@ function options(): Location.LocationTaskOptions {
     foregroundService: { notificationTitle: 'SkiSquad nagrywa jazdę', notificationBody: 'GPS działa w tle. Dotknij, aby otworzyć.', notificationColor: '#0066FF', killServiceOnDestroy: false },
   };
 }
+/** Symulator działa wyłącznie w trybie demo. */
+export const isSim = () => { const { backend, settings } = useApp.getState(); return backend?.mode === 'demo' && (Platform.OS === 'web' || !settings.demoRealGps); };
+let web: { stop(): void } | null = null;
 async function startSource(resortId: string | null) {
-  const st = useApp.getState(), useSim = Platform.OS === 'web' || (st.backend?.mode === 'demo' && !st.settings.demoRealGps);
+  const st = useApp.getState(), useSim = isSim();
   set({ simulated: useSim });
   if (useSim) return startSim(resortId);
+  if (Platform.OS === 'web') { web?.stop(); web = watchWeb((p) => ingest([p])); return; }
   await Location.startLocationUpdatesAsync(TASK, options());
   if (st.settings.barometer && !baroSub && (await Barometer.isAvailableAsync().catch(() => false))) { Barometer.setUpdateInterval(1000); baroSub = Barometer.addListener((m) => { baro = { t: Date.now(), alt: pressureToAltitude(m.pressure) }; }); }
 }
 async function stopSource() {
-  if (sim) { clearInterval(sim); sim = null; } baroSub?.remove(); baroSub = null; baro = null;
+  web?.stop(); web = null; if (sim) { clearInterval(sim); sim = null; } baroSub?.remove(); baroSub = null; baro = null;
   if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) await Location.stopLocationUpdatesAsync(TASK).catch(() => {});
 }
 /** Symulator: prawdziwe trasy ośrodka, punkty przechodzą dokładnie tę samą drogę co z GPS. */
@@ -144,15 +150,15 @@ export async function recover(resume: boolean) {
     await store!.saveSession(n); set({ session: n, status: 'recording' }); await startSource(n.resortId);
   } finally { set({ busy: false }); }
 }
+const tripFor = async (st: LocalStore, group: string | null, day: string) => ((await st.get<any[]>(`q:trips:${group}`)) ?? []).find((t) => t.startsOn <= day && t.endsOn >= day);
 export async function start(): Promise<GpsPermission> {
   if (get().status !== 'idle' || get().busy) return 'ok'; const app = useApp.getState(); if (!app.backend || !app.store) return 'denied';
   set({ busy: true });
   try {
-    const demoSim = Platform.OS === 'web' || (app.backend.mode === 'demo' && !app.settings.demoRealGps);
+    const demoSim = isSim();
     if (!demoSim) { let p = await checkGps(); if (p === 'denied') p = await requestGps(); if (p !== 'ok') return p; }
     scope = app.backend.mode === 'demo' ? 'demo' : app.backend.userId; store = app.store; warned = 0; lastPush = lastPresence = 0;
-    const today = dayKey(Date.now()), trips = (await store.get<any[]>(`q:trips:${app.groupId}`)) ?? [];
-    const trip = trips.find((t) => t.startsOn <= today && t.endsOn >= today);
+    const trip = await tripFor(store, app.groupId, dayKey(Date.now()));
     // jazda w ośrodku i terminie wyjazdu ekipy = udział w jego rankingu
     if (trip && trip.resortId === app.resortId && !trip.members?.includes(app.backend.userId)) app.backend.setTripMember(trip.id, true).catch(() => {});
     const s: Session = { id: newId(), resortId: app.resortId, tripId: app.backend.mode === 'live' ? trip?.id ?? null : 'demo-wyjazd', startedAt: Date.now(), endedAt: null, status: 'recording', pauses: [], totals: null, overrides: [], synced: false };
@@ -186,6 +192,27 @@ async function persist(s: Session, st: LocalStore, points: readonly GpsPoint[]) 
   // niezmienione zjazdy zachowują identyfikator
   const runs: Run[] = a.runs.map((r) => { const o = old.find((x) => x.start === r.start && x.end === r.end); return { ...r, id: o?.id ?? newId(), sessionId: s.id, resortId: s.resortId, verified: o?.manual === r.manual ? o!.verified : null, flags: o?.flags ?? [], hidden: o?.hidden }; });
   await st.replaceRuns(s.id, runs); await st.saveSession({ ...s, synced: false, totals: { ...a.totals, totalTime: (s.endedAt! - s.startedAt - pm) / 1000 } }); await st.enqueue('session', s.id, {});
+}
+/** Ośrodek, przy którym leży najwięcej punktów – dojazd z domu nie może o tym decydować. */
+export function resortOf(p: readonly GpsPoint[]) {
+  const n = new Map<string, number>(), step = Math.max(1, Math.floor(p.length / 60)); for (let i = 0; i < p.length; i += step) { const x = nearestResort(p[i].lat, p[i].lon); if (x) n.set(x.id, (n.get(x.id) ?? 0) + 1); }
+  return resortById([...n].sort((a, b) => b[1] - a[1])[0]?.[0]);
+}
+/** Import śladu nagranego inną aplikacją: ta sama analiza, ranking i weryfikacja co przy własnym nagraniu. */
+export async function importGpx(xml: string): Promise<{ id: string; runs: number }> {
+  const { store: st, backend, resortId } = useApp.getState(); if (!st || !backend) throw new Error('Najpierw się zaloguj');
+  const p = fromGpx(xml); if (p.length < 20) throw new Error('W pliku nie ma śladu z godzinami pomiarów. Wyeksportuj go jako GPX.');
+  const a = p[0].t, b = p[p.length - 1].t; if (b > Date.now() + 300_000) throw new Error('Ślad ma datę z przyszłości'); if (b - a > 86_400_000) throw new Error('Plik obejmuje więcej niż dobę. Wyeksportuj każdy dzień osobno.');
+  for (const s of await st.sessions()) if (s.startedAt < b && (s.endedAt ?? Date.now()) > a) throw new Error('Masz już zapisaną jazdę z tych godzin');
+  return importPoints(p, resortId);
+}
+/** Zapisuje gotowy ślad jako zakończoną jazdę. */
+export async function importPoints(p: GpsPoint[], fallback: string | null): Promise<{ id: string; runs: number }> {
+  const { store: st, backend, groupId } = useApp.getState(); if (!st || !backend) throw new Error('Najpierw się zaloguj');
+  const a = p[0].t, b = p[p.length - 1].t, rs = resortOf(p), trip = await tripFor(st, groupId, dayKey(a));
+  if (trip && trip.resortId === rs?.id && !trip.members?.includes(backend.userId)) backend.setTripMember(trip.id, true).catch(() => {});
+  const s: Session = { id: newId(), resortId: rs?.id ?? fallback, tripId: backend.mode === 'live' ? trip?.id ?? null : null, startedAt: a, endedAt: b, status: 'finished', pauses: [], totals: null, overrides: [], synced: false };
+  await st.saveSession(s); await st.addPoints(s.id, p); await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
 }
 export async function loadSession(id: string) {
   const st = useApp.getState().store; if (!st) return null; const s = await st.session(id); if (!s) return null; const points = await st.points(id);

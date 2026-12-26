@@ -40,7 +40,7 @@ const config: ExpoConfig = {
     ...(FREE ? [] : [['expo-widgets', { bundleIdentifier: `${BUNDLE}.widgets`, groupIdentifier: `group.${BUNDLE}`, enablePushNotifications: false, frequentUpdates: true, widgets: [] }] as [string, any]]),
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
   ],
-  experiments: { typedRoutes: false, reactCompiler: false },
+  experiments: { typedRoutes: false, reactCompiler: false, ...(process.env.WEB_BASE ? { baseUrl: process.env.WEB_BASE } : {}) },
   extra: { free: FREE, eas: { projectId: process.env.EAS_PROJECT_ID } },
 };
 export default config;

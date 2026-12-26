@@ -15,7 +15,10 @@ Co obejmują m.in.: błąd dystansu (< 10% przy zwykłym szumie, < 17% z zanikam
 
 Ślady GPS w testach są **symulowane** na prawdziwych trasach. To nie zastępuje jazdy.
 
+**Wersja internetowa** (`npm run build:live && npm run test:web`, Chromium + lokalny Supabase): rejestracja, jazda z GPS przeglądarki, tryb kieszonkowy, przeładowanie w trakcie jazdy, import GPX, połączenie dla Overland, start bez sieci. Odbiór śladu w tle, ochrona kodem i brak duplikatów: `npm run test:live`.
+
 ## Niesprawdzone – wymaga telefonu lub kont
+- Wersja internetowa w Safari na prawdziwym iPhonie (GPS, blokada wygaszania ekranu) oraz prawdziwa aplikacja Overland. Format jej danych i link konfiguracyjny odtworzono z opisów, bez dostępu do dokumentacji.
 - nagrywanie przy zablokowanym ekranie, zużycie baterii, prawdziwy GPS i barometr
 - Live Activity, powiadomienie Androida, push, aparat, haptyka, logowanie Apple/Google
 - mapa MapLibre i pobieranie map offline na urządzeniu

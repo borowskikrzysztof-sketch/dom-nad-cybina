@@ -69,3 +69,19 @@ describe('pełny przepływ aplikacji: ekipa → jazda → ranking', () => {
     await expect(A.signIn('ania@skisquad.test', 'zimowe-haslo-1')).rejects.toThrow('Nieprawidłowy'); await as('Bartek'); expect((await be().members(group)).map((m) => m.name)).toEqual(['Bartek']);
   });
 });
+describe('nagrywanie w tle przez Overland', () => {
+  it('ślad z telefonu trafia do historii i rankingu, a zły kod niczego nie zapisze', async () => {
+    const T = await import('../../src/services/tracker'), r = (await import('../../src/services/resorts')).resortById('bialka')!, g = st().groupId ?? (await be().createGroup('Tło')); await app.pickGroup(g);
+    const start = Date.now() - 6 * 3600_000, day = simulateDay(r, start, 3, { seed: 11, skill: 0.6 }).points, home = Array.from({ length: 40 }, (_, i) => ({ ...day[0], t: day[0].t - 400_000 + i * 5000, lat: 52.4, lon: 17 }));
+    const cfg = await T.trackerOn(), body = (p: any[], id: string) => ({ locations: p.map((q) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [q.lon, q.lat] }, properties: { timestamp: new Date(q.t).toISOString(), altitude: q.alt, speed: q.spd ?? -1, horizontal_accuracy: q.acc, course: -1, device_id: id, motion: ['driving'] } })), current: {}, trip: { distance: 1 } });
+    const send = (p: any[], id = cfg.code) => fetch(cfg.endpoint.replace(/\?.*/, ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(p, id)) });
+    expect((await send(day.slice(0, 5), 'zly-kod')).ok).toBe(false); expect((await T.trackerStatus()).waiting).toBe(0);
+    const before = (await st().store!.runs()).length, all = [...home, ...day]; for (let i = 0; i < all.length; i += 1000) { const x = await send(all.slice(i, i + 1000)); expect(await x.json()).toEqual({ result: 'ok' }); }
+    await send(day.slice(0, 1000)); expect((await T.trackerStatus()).waiting).toBe(all.length);
+    const out = await T.trackerImport(); expect(out.sessions).toBe(1); expect(out.runs).toBe(analyze(day, r).runs.length); expect((await T.trackerStatus()).waiting).toBe(0);
+    const s0 = (await st().store!.sessions()).find((x) => x.startedAt >= day[0].t - 1000 && x.startedAt <= day[0].t + 1000)!; expect((await st().store!.points(s0.id)).every((q) => q.lat < 50)).toBe(true);
+    await vi.waitFor(async () => { await app.sync(true); expect(st().sync).toMatchObject({ left: 0, busy: false }); }, 15000); const mine = (await st().store!.runs()).filter((x) => x.sessionId === s0.id); expect(mine.length + before).toBe((await st().store!.runs()).length); expect(mine.map((x) => [x.verified, x.flags])).toEqual(mine.map(() => [true, []]));
+    await send(day.slice(0, 1000)); expect((await T.trackerImport()).sessions).toBe(0); // ponowna wysyłka z telefonu niczego nie dubluje
+    await T.trackerOff(); expect((await send(day.slice(0, 5))).ok).toBe(false);
+  });
+});

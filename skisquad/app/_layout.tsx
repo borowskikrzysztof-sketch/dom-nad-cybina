@@ -17,9 +17,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/services/push';
 import { boot, sync, useApp } from '@/state/app';
+import { trackerImport } from '@/services/tracker';
 import { restore } from '@/tracking/recorder';
 import { RecoverSheet } from '@/ui/RecoverSheet';
-import { ToastHost } from '@/ui/kit';
+import { toast, ToastHost } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -30,6 +31,11 @@ export default function Root() {
   useEffect(() => { boot(); }, []);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
   useEffect(() => { if (phase === 'ready') restore().catch(() => {}); }, [phase]);
+  useEffect(() => {
+    // ślad nagrany w tle przez Overland: dołączamy po otwarciu i po powrocie do strony
+    if (Platform.OS !== 'web' || phase !== 'ready') return; const f = () => { if (document.visibilityState === 'visible') trackerImport().then((r) => { if (r.runs) toast(`Dodano zjazdy: ${r.runs}`); }).catch(() => {}); };
+    f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, [phase]);
   useEffect(() => {
     // synchronizacja: po powrocie sieci, po powrocie do aplikacji i co minutę na pierwszym planie
     const a = AppState.addEventListener('change', (s) => { if (s === 'active') sync().catch(() => {}); }), n = Network.addNetworkStateListener((e) => { if (e.isInternetReachable) sync(true).catch(() => {}); }), i = setInterval(() => { if (useApp.getState().sync.left) sync().catch(() => {}); }, 60_000);
@@ -42,7 +48,7 @@ export default function Root() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
       <Stack.Protected guard={phase === 'ready'}>
         <Stack.Screen name="(tabs)" />
-        {['powiadomienia', 'osrodek', 'pogoda', 'historia', 'sesja/[id]', 'zjazd/[id]', 'ekipy', 'ekipa/[id]', 'wyjazdy', 'wyjazd/[id]', 'uczestnik/[id]', 'osiagniecia', 'ustawienia', 'profil-edycja', 'skipassy', 'symulator'].map((n) => <Stack.Screen key={n} name={n} />)}
+        {['powiadomienia', 'osrodek', 'pogoda', 'historia', 'sesja/[id]', 'zjazd/[id]', 'ekipy', 'ekipa/[id]', 'wyjazdy', 'wyjazd/[id]', 'uczestnik/[id]', 'osiagniecia', 'ustawienia', 'profil-edycja', 'skipassy', 'symulator', 'nagrywanie'].map((n) => <Stack.Screen key={n} name={n} />)}
         <Stack.Screen name="podsumowanie" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={phase === 'auth'}><Stack.Screen name="logowanie" options={{ animation: 'fade' }} /></Stack.Protected>

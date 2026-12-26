@@ -29,7 +29,15 @@ Nie potrzeba karty płatniczej. Nic z poniższego samo nie zacznie kosztować.
 ### Krok 2a: Android
 *Actions* → ostatnie uruchomienie → *SkiSquad-apk* → rozpakuj → zainstaluj. Działa bez terminu ważności. Aktualizacja: zainstaluj nowszy plik.
 
-### Krok 2b: iPhone bez płatnego konta
+### Krok 2b: iPhone przez internet (bez Maca, AltStore i trybu dewelopera)
+Otwórz adres wersji internetowej w Safari → Udostępnij → **Do ekranu początkowego**. SkiSquad ma wtedy ikonę i działa na pełnym ekranie.
+iPhone zatrzymuje strony po zablokowaniu ekranu, dlatego są dwa sposoby nagrywania:
+- **Schowaj do kieszeni** – ekran zostaje włączony, ale jest czarny i nie reaguje na dotyk.
+- **Nagrywanie z zablokowanym ekranem** (Jazda → przycisk pod opisem) – trasę nagrywa darmowa aplikacja Overland i wysyła na Wasz serwer, a SkiSquad dodaje zjazdy do historii i rankingu. Bez pozycji na żywo na mapie.
+
+Budowanie: `WEB_BASE=/nazwa-repo EXPO_PUBLIC_SUPABASE_URL=… EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… npm run build:pwa` → katalog `dist-www` na dowolny darmowy hosting (np. GitHub Pages). Istniejąca baza potrzebuje migracji `20261226100400_tracker.sql`.
+
+### Krok 2c: iPhone, pełna aplikacja bez płatnego konta
 Potrzebny jest **komputer** (Windows lub Mac) i zwykłe, darmowe Apple ID. Najwygodniej [AltStore Classic](https://faq.altstore.io/):
 1. Zainstaluj AltServer na komputerze, przez niego AltStore na iPhonie.
 2. *Ustawienia → Prywatność i ochrona → Tryb dewelopera* → włącz.

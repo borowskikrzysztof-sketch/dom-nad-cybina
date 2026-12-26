@@ -18,7 +18,7 @@ export type Gps = { level: 0 | 1 | 2 | 3; text: string; tone: 'ok' | 'warn' | 'b
 const lvl = (acc: number | null): 0 | 1 | 2 | 3 => (acc == null ? 0 : acc <= 8 ? 3 : acc <= 20 ? 2 : 1);
 /** Stan GPS: podczas jazdy z nagrywania, poza nią – z lekkiego nasłuchu tylko na aktywnym ekranie. */
 export function useGps(): Gps {
-  const live = useRide((s) => s.live), st = useRide((s) => s.status), demo = useApp((s) => Platform.OS === 'web' || (s.backend?.mode === 'demo' && !s.settings.demoRealGps)), now = useNow(3000);
+  const live = useRide((s) => s.live), st = useRide((s) => s.status), demo = useApp((s) => s.backend?.mode === 'demo' && (Platform.OS === 'web' || !s.settings.demoRealGps)), now = useNow(3000);
   const [perm, setPerm] = useState<GpsPermission>('ok'), [fix, setFix] = useState<Location.LocationObject | null>(null);
   useFocusEffect(useCallback(() => {
     if (demo || st !== 'idle') return; let on = true, sub: Location.LocationSubscription | null = null;

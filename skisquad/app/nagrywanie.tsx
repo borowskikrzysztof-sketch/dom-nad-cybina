@@ -1,0 +1,29 @@
+import * as Clipboard from 'expo-clipboard';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, View } from 'react-native';
+import { useApp } from '@/state/app';
+import { trackerImport, trackerOff, trackerOn, trackerStatus, type TrackerStatus } from '@/services/tracker';
+import { Button, Card, confirm, Empty, Loading, Screen, T, Title, toast } from '@/ui/kit';
+import { useTheme } from '@/ui/theme';
+const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60_000); return m < 1 ? 'przed chwilą' : m < 60 ? `${m} min temu` : m < 1440 ? `${Math.round(m / 60)} godz. temu` : `${Math.round(m / 1440)} dni temu`; };
+/** Nagrywanie przy zablokowanym iPhonie w wersji internetowej. */
+export default function Nagrywanie() {
+  const t = useTheme(), live = useApp((s) => s.backend?.mode === 'live'), [st, setSt] = useState<TrackerStatus | null>(null), [cfg, setCfg] = useState<{ code: string; endpoint: string; link: string } | null>(null), [err, setErr] = useState('');
+  const load = useCallback(async () => { if (!live) return; try { setSt(await trackerStatus()); setErr(''); } catch (e: any) { setErr(e.message); } }, [live]);
+  useEffect(() => { load(); const i = setInterval(load, 10_000); return () => clearInterval(i); }, [load]);
+  const p = (x: string) => <T key={x} v="small" color={t.soft} style={{ lineHeight: 20 }}>{x}</T>;
+  if (!live) return <Screen title="Zablokowany ekran"><Empty icon="lock" title="Potrzebne jest konto" text="W trybie demo nagrywanie w tle nie działa. Zaloguj się na swoje konto." /></Screen>;
+  if (!st) return <Screen title="Zablokowany ekran">{err ? <Empty icon="offline" title={err} /> : <Loading />}</Screen>;
+  return <Screen title="Zablokowany ekran" onRefresh={load}>
+    <Card><View style={{ gap: 9 }}><T v="h3">{!st.on ? 'Nagrywaj z telefonem w kieszeni' : st.lastAt ? `Ostatni sygnał: ${ago(st.lastAt)}` : 'Czekam na pierwszy sygnał'}</T>
+      {p(!st.on ? 'iPhone zatrzymuje strony internetowe po zablokowaniu ekranu. Dlatego trasę nagra darmowa aplikacja Overland, a SkiSquad sam zamieni ją w zjazdy.' : st.waiting ? `Pomiary do dodania: ${st.waiting}. Jazda dołączy do historii 20 minut po ostatnim pomiarze.` : 'Nic nie czeka na dodanie.')}
+      {st.on ? <Button title="Zakończ i dodaj zjazdy" icon="check" disabled={!st.waiting} onPress={async () => { const r = await trackerImport(true); toast(r.sessions ? `Dodano zjazdy: ${r.runs}` : 'W tym śladzie nie ma jazdy w ośrodku'); await load(); }} /> : null}</View></Card>
+    <Title>Ustawienie (raz)</Title>
+    <Button kind="glass" icon="download" title="1. Pobierz Overland z App Store" onPress={() => Linking.openURL('https://apps.apple.com/app/id1292426766')} />
+    <Button kind="glass" icon="lock" title={st.on && !cfg ? '2. Połącz ponownie' : '2. Utwórz połączenie'} onPress={async () => { if (st.on && !cfg && !(await confirm('Połączyć ponownie?', 'Poprzednie połączenie przestanie działać.', 'Połącz'))) return; setCfg(await trackerOn()); await load(); }} />
+    {cfg ? <><Button title="3. Otwórz i ustaw Overland" icon="check" onPress={() => Linking.openURL(cfg.link)} />
+      <Card><View style={{ gap: 8 }}>{p('Jeśli przycisk nic nie ustawi, wklej w ustawieniach Overland:')}<Button kind="ghost" icon="copy" title="Kopiuj adres (Receiver Endpoint)" onPress={async () => { await Clipboard.setStringAsync(cfg.endpoint); toast('Skopiowano'); }} /><Button kind="ghost" icon="copy" title="Kopiuj kod (Device ID)" onPress={async () => { await Clipboard.setStringAsync(cfg.code); toast('Skopiowano'); }} />{p('Pole Access Token zostaw puste. Kod działa jak hasło do dopisywania trasy – nikomu go nie wysyłaj.')}</View></Card></> : null}
+    <Card><View style={{ gap: 8 }}>{p('W Overland zezwól na lokalizację „Zawsze” i dokładną, i włącz śledzenie ciągłe.')}{p('Na stoku: włącz śledzenie w Overland i zablokuj telefon. Po jeździe wyłącz śledzenie i otwórz SkiSquad.')}{p('Nie zamykaj Overland przesunięciem w górę.')}</View></Card>
+    <Title>Prywatność</Title>{p('Ślad trafia na serwer Waszej ekipy i widzisz go tylko Ty. Z drogi i z domu nic nie zapisujemy. Niewykorzystane pomiary znikają przy następnej wysyłce po 14 dniach. Znajomi nie widzą Cię wtedy na żywo na mapie.')}
+    {st.on ? <Button kind="ghost" icon="trash" title="Wyłącz i usuń czekający ślad" onPress={async () => { if (!(await confirm('Wyłączyć nagrywanie w tle?', 'Połączenie przestanie działać, a niedodany ślad zniknie.', 'Wyłącz'))) return; await trackerOff(); setCfg(null); await load(); toast('Wyłączono. Wyłącz też śledzenie w Overland.'); }} /> : null}</Screen>;
+}

@@ -28,6 +28,7 @@ jobs:
       - run: |
           npm install -g playwright@1.63.0 && playwright install --with-deps chromium
           NODE_PATH=$(npm root -g) npm run test:e2e
+          npm run build:live && NODE_PATH=$(npm root -g) npm run test:web
   apk:
     # Darmowy runner GitHub; plik do pobrania w zakładce Actions → Artifacts.
     # Podpis testowy – do instalacji na własnym telefonie, nie do Google Play.

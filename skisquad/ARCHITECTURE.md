@@ -32,6 +32,9 @@ Po „Zakończ": pełna analiza → zjazdy w SQLite → kolejka `outbox` → RPC
 - Wystarcza zgoda „Podczas używania". iOS: tryb tła `location` i niebieski wskaźnik. Android: usługa pierwszoplanowa typu `location` ze stałym powiadomieniem. Aplikacja nie prosi o „Zawsze".
 - Profile: dokładny (1 s / 2 m), zrównoważony (2 s / 5 m), oszczędny (4 s / 12 m). Filtr odległości usypia aplikację na postojach.
 
+### Wersja internetowa
+`WebStore` trzyma dane w pamięci i od razu zapisuje je w IndexedDB. `webGps.ts` łączy `watchPosition` z Screen Wake Lock. Strona nie działa przy zablokowanym ekranie, więc `tracker_ingest` przyjmuje ślad z aplikacji Overland. Kod urządzenia pozwala tylko dopisywać punkty, w bazie leży jego skrót, a ślad widzi wyłącznie właściciel. `services/tracker.ts` odcina punkty poza ośrodkami, zapisuje jazdę i kasuje ślad z serwera.
+
 ## Baza i bezpieczeństwo
 - Wszystkie tabele mają RLS. Role `anon` niczego nie widzi. Zapisy wrażliwe idą przez funkcje `security definer` z pustym `search_path`.
 - Aplikacja nie ma uprawnień do kolumn z wynikami weryfikacji – nie może wpisać sobie rekordu.

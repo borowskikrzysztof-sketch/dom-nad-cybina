@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { Linking, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Linking, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock, km, num, runsWord } from '@/core/format';
-import { ACTIVITY_LABEL, finish, pause, resume, start, useRide } from '@/tracking/recorder';
+import { ACTIVITY_LABEL, finish, isSim, pause, resume, start, useRide } from '@/tracking/recorder';
 import { PERMISSION_TEXT } from '@/tracking/permissions';
 import { ACT_ICON, Icon } from '@/ui/icons';
+import { Pocket } from '@/ui/Pocket';
 import { AreaChart, Speedometer } from '@/ui/charts';
 import { useGps, useNotices, useNow, useTone } from '@/ui/hooks';
 import { Backdrop, Brand, Button, Card, HoldButton, Pulse, T, toast } from '@/ui/kit';
@@ -16,8 +17,14 @@ export default function Jazda() {
   const s = r.session, L = r.live, on = r.status !== 'idle', wall = r.simulated && L?.lastFix ? Math.max(L.lastFix, s?.startedAt ?? 0) : now, paused = s ? s.pauses.reduce((a, [x, y]) => a + ((y ?? wall) - x), 0) : 0, el = s ? (wall - s.startedAt - paused) / 1000 : 0;
   const stale = !r.simulated && L?.lastFix ? now - L.lastFix > 8000 : false, v = r.status === 'recording' && !stale ? (L?.speed ?? 0) * 3.6 : 0, act = r.status === 'paused' ? 'Pauza' : L ? ACTIVITY_LABEL[L.activity] : 'Gotowe do startu';
   const trace = useMemo(() => (L?.speedTrace ?? []).map(([a, b]) => [a, b * 3.6] as [number, number]), [L?.speedTrace]);
-  const go = async () => { const p = await start(); if (p !== 'ok') { toast(PERMISSION_TEXT[p][0], 'error'); if (p !== 'denied') Linking.openSettings(); } };
+  const go = async () => { const p = await start(); if (p !== 'ok') { toast(PERMISSION_TEXT[p][0], 'error'); if (p !== 'denied' && Platform.OS !== 'web') Linking.openSettings(); } };
   const end = async () => { const id = await finish(); if (id) router.push({ pathname: '/podsumowanie', params: { sesja: id } }); else toast('Za mało pomiarów – jazda nie została zapisana', 'error'); };
+  const [pocket, setPocket] = useState(false), webLive = Platform.OS === 'web' && !isSim();
+  useEffect(() => {
+    if (!webLive || r.status !== 'recording') return; let hid = 0;
+    const f = () => { if (document.visibilityState === 'hidden') hid = Date.now(); else if (hid && Date.now() - hid > 5000) { toast(`Przerwa w nagrywaniu: ${Math.round((Date.now() - hid) / 1000)} s. Nie blokuj ekranu.`, 'error'); hid = 0; } };
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, [webLive, r.status]);
   const size = Math.min(width - 60, 340, (height - i.top - 440) / 0.7 + 60);
   const cell = (ic: 'timer' | 'distance' | 'mountain', val: string, unit: string, l: string) => <View style={{ flex: 1, alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`${l}: ${val} ${unit}`}><Icon name={ic} color={t.text} size={22} stroke={1.9} /><T numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: width < 350 ? 17 : 21, letterSpacing: -0.6, fontVariant: ['tabular-nums'] }}>{val}{unit ? <T style={{ fontSize: 14.5, fontFamily: F.semi }}> {unit}</T> : null}</T><T v="tiny">{l}</T></View>;
   return <View style={{ flex: 1 }}><Backdrop height={i.top + 360} /><View style={{ paddingTop: i.top }}><Brand unread={n.unread} /></View>
@@ -28,8 +35,9 @@ export default function Jazda() {
         <Card pad={0} radius={99}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, height: 38 }}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tone[gps.tone] }} /><T v="small">{r.simulated ? 'Symulator GPS' : on && gps.level ? `±${num(L?.accuracy ?? 0, 0)} m` : gps.text}</T></View></Card></View>
       <Card pad={11}><View style={{ flexDirection: 'row' }}>{cell('timer', clock(el), '', 'Czas jazdy')}<View style={{ width: 1, backgroundColor: t.hair }} />{cell('distance', km(L?.totals.runDistance ?? 0), 'km', 'Dystans')}<View style={{ width: 1, backgroundColor: t.hair }} />{cell('mountain', String(L?.totals.runs ?? 0), '', runsWord(L?.totals.runs ?? 0))}</View></Card>
       <Card pad={10}><AreaChart live label="Wykres prędkości" data={trace} min={0} top={40} unit="km/h" height={Math.max(118, Math.min(150, height - 700))} /></Card>
-      {on ? <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8 }}>{([['Wysokość', L?.altitude != null ? `${num(L.altitude, 0)} m` : '–'], ['W dół', `${num(L?.totals.drop ?? 0, 0)} m`], ['Śr. zjazdu', `${num((L?.totals.avgSpeed ?? 0) * 3.6, 0)} km/h`]] as const).map(([a, b]) => <View key={a} style={{ alignItems: 'center' }}><T style={{ fontFamily: F.bold }}>{b}</T><T v="tiny" color={t.soft}>{a}</T></View>)}</View> : <T v="small" color={t.soft} style={{ textAlign: 'center', paddingHorizontal: 20, lineHeight: 20 }}>Naciśnij raz i schowaj telefon. Zjazdy, wyciągi i postoje rozpoznamy automatycznie – także przy zablokowanym ekranie i bez internetu.</T>}
+      {on ? <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8 }}>{([['Wysokość', L?.altitude != null ? `${num(L.altitude, 0)} m` : '–'], ['W dół', `${num(L?.totals.drop ?? 0, 0)} m`], ['Śr. zjazdu', `${num((L?.totals.avgSpeed ?? 0) * 3.6, 0)} km/h`]] as const).map(([a, b]) => <View key={a} style={{ alignItems: 'center' }}><T style={{ fontFamily: F.bold }}>{b}</T><T v="tiny" color={t.soft}>{a}</T></View>)}</View> : null}{on && Platform.OS === 'web' && r.status === 'recording' ? <Button kind="glass" icon="lock" title="Schowaj do kieszeni" onPress={() => setPocket(true)} /> : null}{on ? null : <T v="small" color={t.soft} style={{ textAlign: 'center', paddingHorizontal: 20, lineHeight: 20 }}>{webLive ? 'Po starcie naciśnij „Schowaj do kieszeni”: ekran będzie czarny i odporny na dotyk, a GPS działa. Wolisz zablokować telefon? Ustaw nagrywanie w tle.' : 'Naciśnij raz i schowaj telefon. Zjazdy, wyciągi i postoje rozpoznamy automatycznie – także przy zablokowanym ekranie i bez internetu.'}</T>}{!on && webLive ? <Button kind="glass" icon="lock" title="Nagrywanie z zablokowanym ekranem" onPress={() => router.push('/nagrywanie')} /> : null}
     </ScrollView>
     <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14, width: '100%', maxWidth: 620, alignSelf: 'center' }}>{on ? <><Button big kind="glass" style={{ flex: 1 }} title={r.status === 'paused' ? 'Wznów' : 'Pauza'} iconNode={<Icon name={r.status === 'paused' ? 'play' : 'pause'} color={t.text} fill={t.text} size={22} />} onPress={r.status === 'paused' ? resume : pause} /><HoldButton style={{ flex: 1.12 }} title="Zakończ" onDone={end} icon={<View style={{ width: 27, height: 27, borderRadius: 8, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 13, height: 13, borderRadius: 2.5, backgroundColor: '#F01823' }} /></View>} /></> : <Button big style={{ flex: 1 }} title="Rozpocznij jazdę" busy={r.busy} onPress={go} iconNode={<View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 15, height: 15, borderRadius: 8, backgroundColor: '#F01823' }} /></View>} />}</View>
+    <Pocket open={pocket && r.status === 'recording'} onClose={() => setPocket(false)} time={clock(el)} distance={`${km(L?.totals.runDistance ?? 0)} km`} />
   </View>;
 }
