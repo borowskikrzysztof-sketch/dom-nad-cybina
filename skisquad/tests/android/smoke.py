@@ -66,9 +66,9 @@ def main(apk):
     tap('Uruchom tryb demo', timeout=120, scroll=True)
     start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
 
-    for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('historia', 'zjazd'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:
+    for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:
         link(path); find(rx); shot('02-' + path); alive()
-    say('ekrany Mapa, Ranking, Profil, Historia, Osiągnięcia i Laboratorium otwierają się')
+    say('ekrany Mapa, Ranking, Profil, Osiągnięcia i Laboratorium otwierają się')
     link('pogoda')
     try: find(r'-?\d+\s?°', 40); say('prognoza Open-Meteo pobrana na żywo')
     except AssertionError as e: notes.append('UWAGA pogoda: ' + str(e)[:300])
@@ -110,6 +110,8 @@ def main(apk):
     say(f"zapisane zjazdy: {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, maks. ' + str(round(r['maxSpeed'] * 3.6, 1)) + ' km/h' for r in runs)}")
     assert len(runs) == 1, 'zła liczba zjazdów'
     link('ustawienia'); find('Laboratorium GPS'); alive()
+    # na końcu: ten ekran zawieszał cały emulator, a wyniki GPS są ważniejsze
+    link('historia'); find('zjazd'); shot('08-historia'); alive(); say('ekran Historia otwiera się')
 
 if __name__ == '__main__':
     err = None
@@ -120,6 +122,8 @@ if __name__ == '__main__':
             try: return f'\n--- {name}\n' + adb(*a, check=False, timeout=25)[-2500:]
             except Exception as x: return f'\n--- {name}: {type(x).__name__}'
         err += diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
+        try: err += '\n--- EMULATOR\n' + open('emulator.log', errors='replace').read()[-2500:] + subprocess.run('adb devices; ps aux | grep [q]emu | cut -c1-120; free -m; dmesg 2>/dev/null | tail -5', shell=True, capture_output=True, timeout=20).stdout.decode()
+        except Exception as x: err += f'\n--- EMULATOR: {x}'
         try: shot('99-blad')
         except Exception: pass
     clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
