@@ -5,7 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: { group: 'skisquad-${{ github.ref }}', cancel-in-progress: false }
 defaults: { run: { working-directory: skisquad } }
 jobs:
   testy:
@@ -33,29 +32,44 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: skisquad/package-lock.json }
-      - uses: actions/setup-java@v4
+      # Bez zmian w kodzie aplikacji nie budujemy jej drugi raz.
+      - id: gotowe
+        uses: actions/cache/restore@v4
+        with: { path: skisquad/android/app/build/outputs/apk/release, key: "apk-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ vars.EXPO_PUBLIC_SUPABASE_URL }}" }
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - run: npm ci
-      - run: npx expo prebuild -p android --no-install
-      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        run: npx expo prebuild -p android --no-install
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
         working-directory: skisquad/android
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.gotowe.outputs.cache-primary-key }}
+          path: skisquad/android/app/build/outputs/apk/release
       - uses: actions/upload-artifact@v4
         with: { name: SkiSquad-apk, path: skisquad/android/app/build/outputs/apk/release/*.apk, retention-days: 14 }
       # Ten sam plik APK uruchamiamy na emulatorze (Android 14).
       - name: Emulator
         run: |
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
+          diag() { echo "::error title=Emulator nie wystartował::$( (tail -c 1500 emulator.log; tail -c 500 avd.log; adb devices) 2>&1 | tr '\n' '~')"; exit 1; }
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sleep 2
           SDK=$ANDROID_HOME; BIN=$SDK/cmdline-tools/latest/bin; IMG='system-images;android-34;google_apis;x86_64'
-          yes | $BIN/sdkmanager --install "$IMG" emulator platform-tools > /dev/null
-          echo no | $BIN/avdmanager create avd -n ski -k "$IMG" -d pixel_6 --force
           export PATH=$SDK/platform-tools:$PATH
+          (yes || true) | $BIN/sdkmanager --install "$IMG" emulator platform-tools > avd.log 2>&1 || diag
+          echo no | $BIN/avdmanager create avd -n ski -k "$IMG" -d pixel_6 --force >> avd.log 2>&1 || diag
           nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 300 sh -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-          timeout 900 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk
+          for i in $(seq 150); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ $i = 150 ] && diag; sleep 2; done
+          timeout 1200 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: zrzuty-z-emulatora, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
@@ -71,19 +85,40 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: skisquad/package-lock.json }
-      - run: npm ci
-      - run: npx expo prebuild -p ios --no-install && cd ios && pod install
+      # Bez zmian w kodzie aplikacji nie budujemy jej drugi raz.
+      - id: gotowe
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            skisquad/SkiSquad.ipa
+            skisquad/build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
+          key: "ios-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ vars.EXPO_PUBLIC_SUPABASE_URL }}"
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        run: npx expo prebuild -p ios --no-install && cd ios && pod install
       - name: IPA
+        if: steps.gotowe.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphoneos -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error:|warning: unable|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
           mkdir -p Payload && cp -R build/dev/Build/Products/Release-iphoneos/SkiSquad.app Payload/ && zip -qry SkiSquad.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: SkiSquad-iPhone, path: skisquad/SkiSquad.ipa, retention-days: 30 }
-      - name: Symulator
+      - name: Wersja na symulator
+        if: steps.gotowe.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphonesimulator -derivedDataPath build/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | grep -E "error:|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
+      - if: steps.gotowe.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.gotowe.outputs.cache-primary-key }}
+          path: |
+            skisquad/SkiSquad.ipa
+            skisquad/build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
+      - name: Symulator
+        run: |
           curl -fsSL https://get.maestro.mobile.dev | bash && export PATH="$PATH:$HOME/.maestro/bin" MAESTRO_CLI_NO_ANALYTICS=1
           ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}') && xcrun simctl boot $ID && xcrun simctl bootstatus $ID
           python3 tests/ios/smoke.py build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
