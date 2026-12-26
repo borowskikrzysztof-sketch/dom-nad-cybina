@@ -91,9 +91,13 @@ def main(apk):
     t0 = int(time.time() * 1000)
     drive(pts); t1 = int(time.time() * 1000); time.sleep(3)
     ts = [r[0] for r in db('select t from points where session_id=? and t>=? and t<=? order by t', sid, t0, t1)]
-    gap = max((b - a for a, b in zip(ts, ts[1:])), default=10**9) / 1000
-    say(f'ekran wygaszony, inna aplikacja na wierzchu: {len(ts)} pomiarów w {round((t1 - t0) / 1000)} s, największa przerwa {gap:.0f} s')
-    assert len(ts) > 0.4 * len(pts), 'za mało pomiarów przy wygaszonym ekranie'
+    # na postoju filtr 2 m celowo nie budzi aplikacji, więc liczy się tylko czas ruchu (>2 m/s)
+    move = [p[0] - pts[0][0] for p in pts if p[4] > 2]; a, b = t0 + move[0] * 1000, t0 + move[-1] * 1000
+    inside = [t for t in ts if a <= t <= b + 2000]; edge = [a, *inside, b]
+    gap = max(y - x for x, y in zip(edge, edge[1:])) / 1000
+    print('odstępy pomiarów [s]:', [round((y - x) / 1000, 1) for x, y in zip([t0, *ts], [*ts, t1])], flush=True)
+    say(f'ekran wygaszony, inna aplikacja na wierzchu: {len(inside)} pomiarów w {round((b - a) / 1000)} s ruchu, największa przerwa {gap:.0f} s')
+    assert len(inside) >= 0.6 * len(move) and gap <= 6, 'za mało pomiarów przy wygaszonym ekranie'
 
     before = db('select count(*) from points where session_id=?', sid)[0][0]
     sh(f'am force-stop {PKG}'); sh('dumpsys battery reset'); sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2)

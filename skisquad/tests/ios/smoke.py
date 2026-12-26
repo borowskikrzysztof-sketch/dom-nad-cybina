@@ -34,7 +34,9 @@ def main(app):
     began = int(time.time() * 1000)
     pts = json.load(open(os.path.join(os.path.dirname(__file__), '../android/trasa.json')))
     way = [p for i, p in enumerate(pts) if i % 4 == 0 and p[4] > 2]
-    flow('04-jazda', tap('Rozpocznij jazdę'), see('Zakończ'), 'assertNotVisible: "Symulator GPS"')
+    # zrzut tuż po dotknięciu: komunikat o błędzie znika po kilku sekundach
+    flow('04a-po-dotknieciu', 'tapOn: {text: "^Rozpocznij jazdę$", retryTapIfNoChange: true, waitToSettleTimeoutMs: 3000}')
+    flow('04-jazda', see('Zakończ'), 'assertNotVisible: "Symulator GPS"')
     sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
     flow('05-w-tle', 'pressKey: home'); time.sleep(3)
     t0 = int(time.time() * 1000); sim('location', 'booted', 'start', '--speed=10', '--interval=1', *[f'{p[1]},{p[2]}' for p in way]); time.sleep(60)
