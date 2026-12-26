@@ -1,30 +1,34 @@
 import { chunks } from '../core/chunks';
 import type { GpsPoint } from '../core/types';
 import { api, plError, supabase } from '../data/supabase';
-import { nearestResort } from './resorts';
+import { nearestResort, RESORTS } from './resorts';
 import { useApp } from '../state/app';
-import { importPoints, removeSession, resortOf } from '../tracking/recorder';
+import { extendSession, importPoints, removeSession, resortOf } from '../tracking/recorder';
 /** Nagrywanie w tle przez osobną aplikację Overland (iPhone + wersja internetowa). */
-export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number };
+export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number; live: boolean };
 const rpc = async (f: string, a?: object): Promise<any> => { const { data, error } = await supabase.rpc(f, a); if (error) throw new Error(plError(error)); return data; };
-export const trackerStatus = async (): Promise<TrackerStatus> => { const r = await rpc('tracker_status'); return { on: r.on, lastAt: r.last_at ? Date.parse(r.last_at) : null, waiting: r.waiting }; };
+export const trackerStatus = async (): Promise<TrackerStatus> => { const r = await rpc('tracker_status'); return { on: r.on, lastAt: r.last_at ? Date.parse(r.last_at) : null, waiting: r.waiting, live: !!r.live }; };
 export const trackerOff = () => rpc('tracker_delete');
+/** Pozycja na żywo dla ekipy: serwer pokazuje ją tylko w pobliżu ośrodków. */
+export const trackerLive = (on: boolean) => rpc('tracker_live', { p_on: on, p_zones: on ? RESORTS.map((r) => [r.lat, r.lon]) : [] });
 /** Kod jest jednorazowo widoczny; ponowne włączenie unieważnia poprzedni. Klucz w adresie to publiczny klucz aplikacji. */
 export async function trackerOn() {
   const code: string = await rpc('tracker_create'), { url, key } = api(), endpoint = `${url}/rest/v1/rpc/tracker_ingest?apikey=${key}`;
   return { code, endpoint, link: `overland://setup?url=${encodeURIComponent(endpoint)}&device_id=${code}` };
 }
-const IDLE = 20 * 60_000, near = (p: GpsPoint) => !!nearestResort(p.lat, p.lon);
+const IDLE = 20 * 60_000, GAP = 30 * 60_000, LAST = 'tracker:last', near = (p: GpsPoint) => !!nearestResort(p.lat, p.lon);
 let busy: Promise<{ runs: number; sessions: number }> | null = null;
-/** Pobiera ślad z serwera i dodaje gotowe jazdy. `now` kończy też jazdę, która właśnie trwa. */
+/** Pobiera ślad z serwera. Jazda rośnie na bieżąco: kolejne partie trafiają do tej samej sesji. `now` dodaje też bardzo krótki ślad. */
 export const trackerImport = (now = false) => (busy ??= run(now).finally(() => { busy = null; }));
 async function run(now: boolean) {
   const { store, backend } = useApp.getState(); let runs = 0, sessions = 0; if (!store || backend?.mode !== 'live') return { runs, sessions };
   const all: GpsPoint[] = [];
   for (let after = '-infinity'; ;) { const r: any[] = await rpc('tracker_fetch', { p_after: after }); for (const x of r) all.push({ t: Date.parse(x.t), lat: x.lat, lon: x.lon, alt: x.alt, acc: x.acc, spd: x.spd, hdg: x.hdg, baro: null }); if (r.length < 1000) break; after = r[r.length - 1].t; }
   for (const c of chunks(all)) {
-    const from = c[0].t, to = c[c.length - 1].t; if (!now && Date.now() - to < IDLE) continue;
-    const over = (await store.sessions()).filter((s) => s.startedAt <= to && (s.endedAt ?? Date.now()) >= from);
+    const from = c[0].t, to = c[c.length - 1].t, last = await store.get<string>(LAST), open = last ? await store.session(last) : null, cont = !!open?.endedAt && open.startedAt <= from && from - open.endedAt < GAP;
+    // początek dnia: czekamy na minutę śladu w ośrodku, żeby nie gubić pierwszych pomiarów
+    if (!now && !cont && Date.now() - to < IDLE && c.filter(near).length < 60) continue;
+    const over = (await store.sessions()).filter((s) => s.startedAt <= to && (s.endedAt ?? Date.now()) >= from && !(cont && s.id === last));
     if (over.some((s) => s.status !== 'finished')) continue; // trwa jazda w SkiSquad – zdecydujemy po jej zakończeniu
     // Ktoś nacisnął „Rozpocznij jazdę” i zablokował telefon: zapis strony ma dziury, więc wygrywa pełniejszy ślad z Overland
     for (const s of over) { const own = (await store.points(s.id)).length, his = c.filter((q) => near(q) && q.t >= s.startedAt && q.t <= (s.endedAt ?? 0)).length; if (!s.overrides.length && his > own * 1.2) await removeSession(s.id); }
@@ -32,7 +36,11 @@ async function run(now: boolean) {
     let a = c.findIndex(near), b = c.length - 1; if (a >= 0) while (!near(c[b])) b--; 
     const taken = (await store.sessions()).map((s) => [s.startedAt, s.endedAt ?? Date.now()]);
     const p = a < 0 ? [] : c.slice(a, b + 1).filter((q) => !taken.some(([x, y]) => q.t >= x && q.t <= y));
-    for (const part of chunks(p)) if (part.length >= 20 && resortOf(part)) { const r = await importPoints(part, null); runs += r.runs; sessions++; }
+    for (const part of chunks(p)) {
+      const id = await store.get<string>(LAST), prev = id ? await store.session(id) : null;
+      if (prev?.endedAt && prev.startedAt <= part[0].t && part[0].t - prev.endedAt < GAP) { runs += await extendSession(prev.id, part); sessions++; }
+      else if (part.length >= 20 && resortOf(part)) { const r = await importPoints(part, null); await store.set(LAST, r.id); runs += r.runs; sessions++; }
+    }
     // kasujemy dopiero po zapisaniu na urządzeniu; +1 ms, bo baza trzyma mikrosekundy
     await rpc('tracker_ack', { p_from: new Date(from).toISOString(), p_to: new Date(to + 1).toISOString() });
   }

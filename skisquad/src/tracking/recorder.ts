@@ -214,6 +214,12 @@ export async function importPoints(p: GpsPoint[], fallback: string | null): Prom
   const s: Session = { id: newId(), resortId: rs?.id ?? fallback, tripId: backend.mode === 'live' ? trip?.id ?? null : null, startedAt: a, endedAt: b, status: 'finished', pauses: [], totals: null, overrides: [], synced: false };
   await st.saveSession(s); await st.addPoints(s.id, p); await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
 }
+/** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */
+export async function extendSession(id: string, p: GpsPoint[]): Promise<number> {
+  const st = useApp.getState().store!, s = (await st.session(id))!, had = (await st.runs()).filter((x) => x.sessionId === id).length;
+  await st.addPoints(id, p); await persist({ ...s, endedAt: Math.max(s.endedAt ?? 0, p[p.length - 1].t) }, st, await st.points(id));
+  const n = (await st.runs()).filter((x) => x.sessionId === id).length; bump(); sync().catch(() => {}); return Math.max(0, n - had);
+}
 export async function loadSession(id: string) {
   const st = useApp.getState().store; if (!st) return null; const s = await st.session(id); if (!s) return null; const points = await st.points(id);
   return { session: s, points, ...analyze(points, resortById(s.resortId), s.overrides) };

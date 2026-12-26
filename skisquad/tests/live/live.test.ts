@@ -88,6 +88,15 @@ describe('nagrywanie w tle przez Overland', () => {
     for (let i = 0; i < d2.length; i += 1000) await send(d2.slice(i, i + 1000)); expect((await T.trackerImport()).runs).toBe(analyze(d2, r).runs.length); await settle();
     expect(await st().store!.session(weak.id)).toBeNull(); expect((await s.db.query('select count(*)::int n from public.tracking_sessions where id=$1', [weak.id])).rows[0].n).toBe(0);
     expect((await st().store!.runs()).filter((x) => x.start >= d2[0].t && x.end <= d2[d2.length - 1].t + 1000).map((x) => x.verified)).toEqual([true, true]);
+    // na bieżąco: kolejne partie dokładają się do tej samej jazdy, a ekipa widzi pozycję tylko po zgodzie i tylko w ośrodku
+    const raw = simulateDay(r, Date.now() - 3 * 3600_000, 3, { seed: 13, skill: 0.6 }).points, sh = Date.now() - 5000 - raw[raw.length - 1].t, d3 = raw.map((q) => ({ ...q, t: q.t + sh })), k = Math.floor(d3.length * 0.6), n0 = (await st().store!.sessions()).length;
+    const put = async (p: any[]) => { for (let i = 0; i < p.length; i += 1000) expect((await send(p.slice(i, i + 1000))).ok).toBe(true); }, mineLive = async () => (await be().live(g)).filter((x) => x.userId === be().userId);
+    await be().setSharing(g, true, null); await put(d3.slice(0, k)); expect(await mineLive()).toEqual([]); const first = await T.trackerImport(); expect(first.sessions).toBe(1);
+    await T.trackerLive(true); expect((await T.trackerStatus()).live).toBe(true); await put(d3.slice(k)); const L = await mineLive(); expect(L).toHaveLength(1); expect(L[0].lat).toBeCloseTo(d3[d3.length - 1].lat, 4);
+    const next = await T.trackerImport(); expect(first.runs + next.runs).toBe(analyze(d3, r).runs.length); expect((await st().store!.sessions()).length).toBe(n0 + 1); await settle();
+    expect((await st().store!.runs()).filter((x) => x.start >= d3[0].t - 1000).every((x) => x.verified)).toBe(true);
+    await put([{ ...d3[d3.length - 1], t: Date.now() - 1000, lat: 52.4, lon: 17 }]); expect(await mineLive()).toEqual([]);
+    await put([{ ...d3[d3.length - 1], t: Date.now() - 500 }]); expect(await mineLive()).toHaveLength(1); await be().stopSharing(); await put([{ ...d3[d3.length - 1], t: Date.now() }]); expect(await mineLive()).toEqual([]);
     await T.trackerOff(); expect((await send(day.slice(0, 5))).ok).toBe(false);
   });
 });

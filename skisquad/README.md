@@ -33,9 +33,9 @@ Nie potrzeba karty płatniczej. Nic z poniższego samo nie zacznie kosztować.
 Otwórz adres wersji internetowej w Safari → Udostępnij → **Do ekranu początkowego**. SkiSquad ma wtedy ikonę i działa na pełnym ekranie.
 iPhone zatrzymuje strony po zablokowaniu ekranu, dlatego są dwa sposoby nagrywania:
 - **Schowaj do kieszeni** – ekran zostaje włączony, ale jest czarny i nie reaguje na dotyk.
-- **Nagrywanie z zablokowanym ekranem** (Jazda → „Nagrywaj po zablokowaniu” albo Ustawienia) – trasę nagrywa darmowa aplikacja Overland i wysyła na Wasz serwer, a SkiSquad dodaje zjazdy do historii i rankingu. Bez pozycji na żywo na mapie.
+- **Nagrywanie z zablokowanym ekranem** (Jazda → „Nagrywaj po zablokowaniu” albo Ustawienia) – trasę nagrywa darmowa aplikacja Overland i wysyła na Wasz serwer, a SkiSquad dodaje zjazdy do historii i rankingu. Pozycję na żywo włącza się osobnym przełącznikiem na tym samym ekranie.
 
-Budowanie: `WEB_BASE=/nazwa-repo EXPO_PUBLIC_SUPABASE_URL=… EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… npm run build:pwa` → katalog `dist-www` na dowolny darmowy hosting (np. GitHub Pages). Istniejąca baza potrzebuje migracji `20261226100400_tracker.sql`.
+Budowanie: `WEB_BASE=/nazwa-repo EXPO_PUBLIC_SUPABASE_URL=… EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… npm run build:pwa` → katalog `dist-www` na dowolny darmowy hosting (np. GitHub Pages). Istniejąca baza potrzebuje migracji `20261226100400_tracker.sql` i `20261226100500_tracker_live.sql`.
 
 ### Krok 2c: iPhone, pełna aplikacja bez płatnego konta
 Potrzebny jest **komputer** (Windows lub Mac) i zwykłe, darmowe Apple ID. Najwygodniej [AltStore Classic](https://faq.altstore.io/):

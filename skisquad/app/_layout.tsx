@@ -34,7 +34,7 @@ export default function Root() {
   useEffect(() => {
     // ślad nagrany w tle przez Overland: dołączamy po otwarciu i po powrocie do strony
     if (Platform.OS !== 'web' || phase !== 'ready') return; const f = () => { if (document.visibilityState === 'visible') trackerImport().then((r) => { if (r.runs) toast(`Dodano zjazdy: ${r.runs}`); }).catch(() => {}); };
-    f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+    f(); const i = setInterval(f, 120_000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f); };
   }, [phase]);
   useEffect(() => {
     // synchronizacja: po powrocie sieci, po powrocie do aplikacji i co minutę na pierwszym planie
