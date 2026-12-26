@@ -65,7 +65,10 @@ def drive(points):
     for p in points:
         time.sleep(max(0, t0 + p[0] - points[0][0] - time.time())); fix(p)
 
+system0 = None
+def procs(): return sh('echo system=$(pidof system_server) gms=$(pidof com.google.android.gms.persistent) app=$(pidof '+PKG+')').strip()
 def main(apk):
+    global system0; system0 = procs().split()[0]; print('procesy:', procs(), flush=True)
     adb('root'); time.sleep(3); adb('wait-for-device')
     for k in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh(f'settings put global {k} 0')
     sh('settings put secure location_mode 3'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000')
@@ -88,8 +91,9 @@ def main(apk):
 
     sh('dumpsys battery unplug'); sh('input keyevent KEYCODE_HOME'); sh('input keyevent KEYCODE_SLEEP'); time.sleep(3)
     assert 'mWakefulness=Awake' not in sh('dumpsys power'), 'ekran się nie wygasił'
-    t0 = int(time.time() * 1000)
+    print('procesy przed jazdą:', procs(), flush=True); t0 = int(time.time() * 1000)
     drive(pts); t1 = int(time.time() * 1000); time.sleep(3)
+    print('procesy po jeździe:', procs(), flush=True)
     ts = [r[0] for r in db('select t from points where session_id=? and t>=? and t<=? order by t', sid, t0, t1)]
     # na postoju filtr 2 m celowo nie budzi aplikacji, więc liczy się tylko czas ruchu (>2 m/s)
     move = [p[0] - pts[0][0] for p in pts if p[4] > 2]; a, b = t0 + move[0] * 1000, t0 + move[-1] * 1000
@@ -129,13 +133,17 @@ def main(apk):
     shot('03-pogoda')
 
 if __name__ == '__main__':
-    err = None
+    err, crashed = None, False
     try: main(sys.argv[1])
     except Exception as e:
         err = f'{type(e).__name__}: {e}'
         def diag(name, *a):
             try: return f'\n--- {name}\n' + adb(*a, check=False, timeout=25)[-2500:]
             except Exception as x: return f'\n--- {name}: {type(x).__name__}'
+        try: now = procs()
+        except Exception: now = ''
+        crashed = bool(system0 and now and now.split()[0] != system0)
+        err += f'\nprocesy: {system0} -> {now}' + diag('GPS', 'shell', f'dumpsys activity services {PKG} | grep -E "isForeground|startRequested|crashCount" | head; dumpsys location | grep -E "{PKG}|last location|ProviderRequest" | head -20')
         err += diag('APLIKACJA', 'shell', f'pidof {PKG}; dumpsys activity exit-info {PKG} | head -25; dumpsys activity activities | grep -m3 Resumed') + diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
         try: err += '\n--- EMULATOR\n' + open('emulator.log', errors='replace').read()[-2500:] + subprocess.run('adb devices; ps aux | grep [q]emu | cut -c1-120; free -m; dmesg 2>/dev/null | tail -5', shell=True, capture_output=True, timeout=20).stdout.decode()
         except Exception as x: err += f'\n--- EMULATOR: {x}'
@@ -143,5 +151,6 @@ if __name__ == '__main__':
         except Exception: pass
     clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
     print('::notice title=Emulator Android::' + clean('\n'.join(notes) or 'brak wyników'))
+    if err and crashed: print('::warning title=Emulator Android::System Android w emulatorze uruchomił się od nowa w trakcie testu' + clean('\n' + err[:1800])); sys.exit(75)
     if err and 'emulator-' not in subprocess.run(['adb', 'devices'], capture_output=True, timeout=20).stdout.decode(): print('::warning title=Emulator Android::Proces emulatora zakończył się sam (awaria emulatora, nie aplikacji)' + clean('\n' + err[-1500:])); sys.exit(75)
     if err: print('::error title=Emulator Android::' + clean(err)); sys.exit(1)

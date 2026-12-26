@@ -73,7 +73,7 @@ jobs:
           # Awaria samego emulatora (kod 75) to nie wynik testu: próbujemy innego sterownika grafiki. Błąd aplikacji kończy od razu.
           for gpu in guest swangle_indirect "swiftshader_indirect -feature -Vulkan,-GLDirectMem"; do
             echo "== grafika: $gpu"; : > emulator.log
-            (nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu $gpu -memory 3072 -cores 3 >> emulator.log 2>&1; echo "EMULATOR ZAKOŃCZONY, kod $?" >> emulator.log) &
+            (nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu $gpu -memory 4096 -cores 3 >> emulator.log 2>&1; echo "EMULATOR ZAKOŃCZONY, kod $?" >> emulator.log) &
             up=0; for i in $(seq 90); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && up=1 && break; sleep 2; done
             if [ $up = 1 ]; then code=0; timeout 1200 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk || code=$?; else code=75; fi
             [ $code = 75 ] || exit $code
