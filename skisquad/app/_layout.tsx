@@ -43,6 +43,7 @@ export default function Root() {
     const r = Platform.OS === 'web' ? null : Notifications.addNotificationResponseReceivedListener((e) => go(e.notification.request.content.data));
     return () => { a.remove(); n.remove(); clearInterval(i); r?.remove(); };
   }, []);
+  useEffect(() => { if (Platform.OS === 'web') document.body.style.backgroundColor = document.documentElement.style.backgroundColor = ready ? t.bg : '#164E75'; }, [ready, t.bg]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: '#164E75' }} />;
   return <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}><SafeAreaProvider><StatusBar style="light" />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>

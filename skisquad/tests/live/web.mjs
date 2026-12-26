@@ -25,7 +25,7 @@ await step('rejestracja na prawdziwym serwerze logowania', async () => {
   await p.getByLabel(/Kod/).first().fill(await s.code('zosia@skisquad.test')); await btn('Potwierdź').click(); await btn('Rozpocznij jazdę').waitFor();
 });
 await step('jazda z GPS przeglądarki, tryb kieszonkowy', async () => {
-  await go('/jazda'); await see(/Schowaj do kieszeni/); await shot('jazda'); await btn('Rozpocznij jazdę').click(); await btn('Pauza').waitFor(); await move(12); await p.getByText(/^±\d+ m$/).waitFor(); assert.equal(await p.getByText('Symulator GPS').count(), 0);
+  await go('/jazda'); await see(/Schowaj do kieszeni/); await shot('jazda'); await btn('Rozpocznij jazdę').click(); await btn('Pauza').waitFor(); await move(12); await shot('w-jezdzie'); await p.getByText(/^±\d+ m$/).waitFor(); assert.equal(await p.getByText('Symulator GPS').count(), 0);
   await btn('Schowaj do kieszeni').click(); await see(/nie naciskaj bocznego/); await shot('kieszen'); await p.mouse.click(196, 300); await p.waitForTimeout(300); const b = await btn('Odblokuj').boundingBox(); await p.mouse.move(b.x + 60, b.y + 30); await p.mouse.down(); await p.waitForTimeout(500); await p.mouse.up(); await p.waitForTimeout(400); assert.ok(await btn('Odblokuj').isVisible(), 'krótkie dotknięcie nie odblokowuje');
   await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await btn('Pauza').waitFor();
 });
@@ -35,7 +35,7 @@ await step('import GPX → historia i serwer', async () => {
   await p.waitForURL(/sesja/); for (let i = 0; ; i++) { const n = (await s.db.query('select count(*)::int n from public.runs where verified')).rows[0].n; if (n === 3) break; assert.ok(i < 25, `na serwerze ${n} z 3 zjazdów`); await p.waitForTimeout(400); }
 });
 await step('ekran nagrywania z zablokowanym telefonem daje działające połączenie', async () => {
-  await go('/nagrywanie'); await btn('2. Utwórz połączenie').click(); await btn('3. Otwórz i ustaw Overland').waitFor(); await shot('nagrywanie'); await p.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await btn('Kopiuj kod (Device ID)').click(); await see('Skopiowano'); const code = await p.evaluate(() => window.__c); assert.match(code, /^[0-9a-f]{64}$/);
+  await go('/ustawienia'); await btn('Nagrywanie z zablokowanym ekranem').click(); await btn('2. Utwórz połączenie').click(); await btn('3. Otwórz i ustaw Overland').waitFor(); await shot('nagrywanie'); await p.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await btn('Kopiuj kod (Device ID)').click(); await see('Skopiowano'); const code = await p.evaluate(() => window.__c); assert.match(code, /^[0-9a-f]{64}$/);
   const r = await fetch(`${s.url}/rest/v1/rpc/tracker_ingest`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ locations: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [20.1, 49.39] }, properties: { timestamp: new Date().toISOString(), device_id: code } }] }) }); assert.deepEqual(await r.json(), { result: 'ok' }); await p.getByText('Ostatni sygnał: przed chwilą').waitFor({ timeout: 13000 }); await shot('polaczone');
 });
 await step('link w głębi strony i start bez sieci', async () => { await p.goto(url + 'dolacz/ABCD2345'); await see('Znajomi zapraszają Cię do ekipy'); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await c.setOffline(true); await p.goto(url); await p.getByText('SkiSquad').first().waitFor(); await see(/przerwan|niedokończon|Wznów|Rozpocznij/i); await c.setOffline(false); });
