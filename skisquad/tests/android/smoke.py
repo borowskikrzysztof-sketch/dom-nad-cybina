@@ -17,8 +17,10 @@ sh = lambda c, **k: adb('shell', c, **k)
 def shot(name): open(f'{OUT}/{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p', binary=True))
 def say(t): notes.append(t); print('✓', t, flush=True)
 
+last_dump = ''
 def ui():
-    sh('uiautomator dump /sdcard/ui.xml', check=False)
+    global last_dump
+    last_dump = sh('uiautomator dump /sdcard/ui.xml 2>&1', check=False).strip()
     try: root = ET.fromstring(sh('cat /sdcard/ui.xml', check=False).strip())
     except ET.ParseError: return []
     sh('rm -f /sdcard/ui.xml', check=False)
@@ -35,7 +37,7 @@ def find(rx, timeout=60, scroll=False):
             if re.search(rx, n[0]) and n[2] > 0: return n
         if scroll: sh('input swipe 500 1500 500 900 300')
         time.sleep(1)
-    raise AssertionError(f'brak „{rx}”; na ekranie: ' + ' | '.join(n[0] for n in seen)[:900])
+    raise AssertionError(f'brak „{rx}”; na ekranie: ' + (' | '.join(n[0] for n in seen)[:900] or f'(pusto; uiautomator: {last_dump[:300]})'))
 def tap(rx, **k): n = find(rx, **k); sh(f'input tap {n[1]} {n[2]}'); return n
 def link(path): sh(f"am start -W -a android.intent.action.VIEW -d 'skisquad:///{path}' {PKG}")
 def alive():
