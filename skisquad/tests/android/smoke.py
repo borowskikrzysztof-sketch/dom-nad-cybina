@@ -102,10 +102,13 @@ def main(apk):
     before = db('select count(*) from points where session_id=?', sid)[0][0]
     sh(f'am force-stop {PKG}'); sh('dumpsys battery reset'); sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2)
     sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
-    find('Znaleziono niedokończoną jazdę', 90); shot('05-odzyskiwanie')
-    assert db('select count(*) from points where session_id=?', sid)[0][0] >= before, 'utracono pomiary'
-    tap('Wznów nagrywanie'); time.sleep(3)
-    say('po zabiciu procesu aplikacja proponuje wznowienie, pomiary zachowane')
+    find('Wróć do jazdy', 90); shot('05-odzyskiwanie')
+    n = db('select count(*) from points where session_id=?', sid)[0][0]; assert n >= before, 'utracono pomiary'
+    assert 'isForeground=true' in sh(f'dumpsys activity services {PKG}'), 'po zabiciu procesu usługa GPS nie wróciła'
+    # wraca z miejsca, w którym skończył się ślad: kilka metrów w tę i z powrotem
+    e = pts[-1]; drive([[i, e[1] + (i % 2) * 4e-5, e[2], e[3], 1.0] for i in range(12)]); time.sleep(3)
+    more = db('select count(*) from points where session_id=?', sid)[0][0] - n; assert more >= 3, f'po wznowieniu przybyło tylko {more} pomiarów'
+    say(f'po zabiciu procesu nagrywanie wraca samo, pomiary zachowane (+{more} nowych)')
     link('jazda'); time.sleep(3); shot('06-jazda')
     sh(f'input swipe {hold[0]} {hold[1]} {hold[0]} {hold[1]} 1800')
     for _ in range(20):

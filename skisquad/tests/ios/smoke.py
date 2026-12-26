@@ -45,7 +45,7 @@ def main(app):
     say(f'aplikacja w tle na iOS: {len(ts)} pomiarów w {round((t1 - t0) / 1000)} s, największa przerwa {gap:.0f} s')
     assert len(ts) > 24, 'za mało pomiarów w tle'
     n = db('select count(*) from points where session_id=?', sid)[0][0]; sim('terminate', 'booted', PKG)
-    flow('06-odzyskiwanie', 'launchApp: {stopApp: false}', see('Znaleziono niedokończoną jazdę'), tap('Zakończ i zapisz')); time.sleep(5)
+    flow('06-odzyskiwanie', 'launchApp: {stopApp: false}', see('Wróć do jazdy'), tap('Wróć do jazdy'), see('Pauza'), 'longPressOn: "^Zakończ$"'); time.sleep(5)
     assert json.loads(db('select json from sessions where id=?', sid)[0][0])['status'] == 'finished', 'jazda nie została zapisana'
     assert db('select count(*) from points where session_id=?', sid)[0][0] >= n, 'utracono pomiary'
     say('po zabiciu procesu jazda została odzyskana i zapisana')

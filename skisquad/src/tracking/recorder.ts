@@ -5,6 +5,7 @@ import { Barometer } from 'expo-sensors';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
+import { isAbandoned } from '../core/chunks';
 import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
 import { pressureToAltitude } from '../core/geo';
@@ -38,7 +39,7 @@ const toPoint = (l: Location.LocationObject): GpsPoint => ({ t: Math.round(l.tim
 /** Rejestrowane na najwyższym poziomie modułu – system może uruchomić samo JS bez interfejsu. */
 if (Platform.OS !== 'web') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
-  await boot(); if (!engine) await attach(); if (!engine) return;
+  await boot(); if (!engine) { if (AppState.currentState === 'active' && (await abandoned())) return; await attach(); } if (!engine) return;
   await ingest(data.locations.map(toPoint));
 });
 let chain: Promise<void> = Promise.resolve();
@@ -132,12 +133,18 @@ async function doAttach() {
   const st = await openStore(a.scope), s = await st.session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
   scope = a.scope; store = st; engine = await build(s, st); set({ session: s, status: s.status === 'paused' ? 'paused' : 'recording' }); publish();
 }
+/** Długa przerwa po zabiciu procesu: system potrafi sam przywrócić GPS, ale nagrywania po godzinach nie wznawiamy bez pytania. */
+async function abandoned() {
+  const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return false;
+  const st = await openStore(a.scope), s = await st.session(a.sessionId); if (!s || s.status !== 'recording') return false;
+  const p = await st.points(s.id); return isAbandoned(p[p.length - 1]?.t ?? null, s, Date.now());
+}
 /** Start aplikacji: usługa nadal działa → podłącz się; nie działa → zaproponuj odzyskanie. */
 export async function restore() {
   if (engine) return; const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
   const { backend } = useApp.getState(); if (backend && a.scope !== (backend.mode === 'demo' ? 'demo' : backend.userId)) return;
   const s = await (await openStore(a.scope)).session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
-  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) return attach();
+  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) { if (!(await abandoned())) return attach(); if (engine) return; await stopSource(); }
   set({ recoverable: s });
 }
 export async function recover(resume: boolean) {
