@@ -79,7 +79,9 @@ jobs:
         with: { name: zrzuty-z-emulatora, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
   iphone:
     # Bez konta Apple Developer: niepodpisany IPA, który podpisuje się darmowym Apple ID (AltStore/Sideloadly).
-    runs-on: macos-26
+    # Darmowe Maki ARM bywają zajęte, więc plik IPA powstaje równolegle także na Intelu.
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-26-intel] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     env:
       APP_FREE: '1'
@@ -94,7 +96,7 @@ jobs:
           path: |
             skisquad/SkiSquad.ipa
             skisquad/build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
-          key: "ios-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ env.EXPO_PUBLIC_SUPABASE_URL }}"
+          key: "ios-${{ matrix.os }}-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ env.EXPO_PUBLIC_SUPABASE_URL }}"
       - if: steps.gotowe.outputs.cache-hit != 'true'
         run: npm ci
       - if: steps.gotowe.outputs.cache-hit != 'true'
@@ -106,13 +108,13 @@ jobs:
           xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphoneos -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error:|warning: unable|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
           mkdir -p Payload && cp -R build/dev/Build/Products/Release-iphoneos/SkiSquad.app Payload/ && zip -qry SkiSquad.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: { name: SkiSquad-iPhone, path: skisquad/SkiSquad.ipa, retention-days: 30 }
+        with: { name: "SkiSquad-iPhone${{ matrix.os != 'macos-26' && '-intel' || '' }}", path: skisquad/SkiSquad.ipa, retention-days: 30 }
       - name: Wersja na symulator
-        if: steps.gotowe.outputs.cache-hit != 'true'
+        if: matrix.os == 'macos-26' && steps.gotowe.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphonesimulator -derivedDataPath build/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | grep -E "error:|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
-      - if: steps.gotowe.outputs.cache-hit != 'true'
+      - if: matrix.os == 'macos-26' && steps.gotowe.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           key: ${{ steps.gotowe.outputs.cache-primary-key }}
@@ -120,12 +122,13 @@ jobs:
             skisquad/SkiSquad.ipa
             skisquad/build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
       - name: Symulator
+        if: matrix.os == 'macos-26'
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash && export PATH="$PATH:$HOME/.maestro/bin" MAESTRO_CLI_NO_ANALYTICS=1
           ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}') && xcrun simctl boot $ID && xcrun simctl bootstatus $ID
           python3 tests/ios/smoke.py build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
-      - if: always()
+      - if: always() && matrix.os == 'macos-26'
         run: bash tests/android/images.sh
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.os == 'macos-26'
         with: { name: zrzuty-z-iphone, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }

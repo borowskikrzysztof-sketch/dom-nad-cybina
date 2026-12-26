@@ -23,7 +23,7 @@ def db(sql, *a):
 
 def main(app):
     sim('install', 'booted', app); sim('privacy', 'booted', 'grant', 'location', PKG); sim('location', 'booted', 'set', '49.38463,20.08090')
-    flow('01-start', 'launchApp', see('Uruchom tryb demo'), 'scrollUntilVisible: {element: "Uruchom tryb demo", direction: DOWN}', tap('Uruchom tryb demo'), see('Rozpocznij jazdę'))
+    flow('01-start', 'launchApp', see('Zaloguj się'), 'scrollUntilVisible: {element: "Uruchom tryb demo", direction: DOWN}', tap('Uruchom tryb demo'), see('Rozpocznij jazdę'))
     say('aplikacja uruchamia się na iOS, tryb demo działa')
     flow('02-ekrany', tap('Mapa'), see('Ekipa na stoku'), tap('Ranking'), see('Maksymalna prędkość'), tap('Profil'), see('Historia zjazdów'))
     say('zakładki Mapa, Ranking i Profil otwierają się')

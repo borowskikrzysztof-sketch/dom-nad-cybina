@@ -3,6 +3,7 @@ import { createClient, processLock, type Session as AuthSession } from '@supabas
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 
+export const api = () => ({ url, key });
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 /** Bez kluczy aplikacja działa w trybie demo i jasno o tym informuje. */

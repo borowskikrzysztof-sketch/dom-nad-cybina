@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { accounts, configured, plError, supabase } from '../data/supabase';
+import { accounts, api, configured, plError, supabase } from '../data/supabase';
 import { enterLive } from '../state/app';
 import type { Session } from '@supabase/supabase-js';
 WebBrowser.maybeCompleteAuthSession();
@@ -11,6 +11,13 @@ const need = () => { if (!configured) throw new Error('Konta wymagają podłącz
 const chk = (e: unknown) => { if (e) throw new Error(plError(e)); };
 async function enter(s: Session | null, name?: string) { if (!s) throw new Error('Nie udało się zalogować'); await accounts.remember(s, name); await enterLive(s.user.id); }
 
+export type AuthOptions = { google: boolean; apple: boolean; mail: boolean };
+/** Pokazujemy tylko te sposoby logowania, które właściciel serwera naprawdę włączył. */
+export async function authOptions(): Promise<AuthOptions> {
+  if (!configured) return { google: true, apple: true, mail: true };
+  const { url, key } = api(), r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } }); if (!r.ok) throw new Error('settings');
+  const j = await r.json(); return { google: !!j.external?.google, apple: !!j.external?.apple, mail: !j.mailer_autoconfirm };
+}
 export const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 export async function signIn(email: string, password: string) { need(); const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password }); chk(error); await enter(data.session); }
 /** Zwraca 'code', gdy trzeba potwierdzić adres kodem z e-maila. */
