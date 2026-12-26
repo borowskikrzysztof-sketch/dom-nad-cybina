@@ -39,6 +39,14 @@ def find(rx, timeout=60, scroll=False):
         time.sleep(1)
     raise AssertionError(f'brak „{rx}”; na ekranie: ' + (' | '.join(n[0] for n in seen)[:900] or f'(pusto; uiautomator: {last_dump[:300]})'))
 def tap(rx, **k): n = find(rx, **k); sh(f'input tap {n[1]} {n[2]}'); return n
+def switch_on(rx):
+    """Tytuł wiersza i przełącznik mają tę samą nazwę: przełącznik to element wysunięty najbardziej w prawo."""
+    find(rx, scroll=True); time.sleep(1); seen = []
+    for _ in range(4):
+        seen = [n for n in ui() if re.search(rx, n[0])]
+        if any(n[3] == 'true' for n in seen): return
+        n = max(seen, key=lambda q: q[1]); sh(f'input tap {n[1]} {n[2]}'); time.sleep(2)
+    raise AssertionError(f'przełącznik „{rx}” się nie włączył: {seen}')
 def link(path): sh(f"am start -W -a android.intent.action.VIEW -d 'skisquad:///{path}' {PKG}")
 def alive():
     p = sh(f'pidof {PKG}', check=False).strip()
@@ -67,10 +75,11 @@ def main(apk):
     find('^Zaloguj się$', 120); tap('Uruchom tryb demo', scroll=True)
     start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
 
-    link('ustawienia'); tap('Używaj prawdziwego GPS', scroll=True); time.sleep(1); shot('04-ustawienia')
+    link('ustawienia'); switch_on('Używaj prawdziwego GPS'); shot('04-ustawienia')
     pts = json.load(open(os.path.join(os.path.dirname(__file__), 'trasa.json')))
     fix(pts[0]); link(''); began = int(time.time() * 1000); tap('^Rozpocznij jazdę$'); time.sleep(4)
     hold = (int(sh('wm size').split()[-1].split('x')[0]) * 3 // 4, start[2])
+    assert not [n for n in ui() if 'Symulator GPS' in n[0]], 'nagrywa symulator zamiast prawdziwego GPS'
     svc = sh(f'dumpsys activity services {PKG}')
     assert 'isForeground=true' in svc, 'brak usługi pierwszoplanowej: ' + svc[:400]
     say('nagrywanie działa jako usługa pierwszoplanowa')

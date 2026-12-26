@@ -30,11 +30,11 @@ def main(app):
     say('aplikacja uruchamia się na iOS, tryb demo działa')
     flow('02-ekrany', tab('Mapa'), see('Warstwy mapy'), tab('Ranking'), see('Maksymalna prędkość'), tab('Profil'), see('Historia zjazdów'))
     say('zakładki Mapa, Ranking i Profil otwierają się')
-    flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), 'scrollUntilVisible: {element: "Używaj prawdziwego GPS", direction: DOWN, centerElement: true}', tap('Używaj prawdziwego GPS'), 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
+    flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), 'scrollUntilVisible: {element: "Używaj prawdziwego GPS", direction: DOWN, centerElement: true}', 'tapOn: {text: "Używaj prawdziwego GPS", index: 1}', 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
     began = int(time.time() * 1000)
     pts = json.load(open(os.path.join(os.path.dirname(__file__), '../android/trasa.json')))
     way = [p for i, p in enumerate(pts) if i % 4 == 0 and p[4] > 2]
-    flow('04-jazda', tap('Rozpocznij jazdę'), see('Zakończ'))
+    flow('04-jazda', tap('Rozpocznij jazdę'), see('Zakończ'), 'assertNotVisible: "Symulator GPS"')
     sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
     flow('05-w-tle', 'pressKey: home'); time.sleep(3)
     t0 = int(time.time() * 1000); sim('location', 'booted', 'start', '--speed=10', '--interval=1', *[f'{p[1]},{p[2]}' for p in way]); time.sleep(60)
