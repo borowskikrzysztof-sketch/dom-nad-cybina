@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Test aplikacji na symulatorze iPhone'a (macOS + Maestro): start, ekrany, nagrywanie GPS w tle, odzyskanie po zabiciu procesu.
+Symulator nie podaje wysokości, więc wykrywanie zjazdów sprawdzają testy algorytmów i emulator Androida.
+Użycie: python3 tests/ios/smoke.py SkiSquad.app"""
+import glob, json, os, sqlite3, subprocess, sys, tempfile, time
+PKG, OUT, notes = 'app.skisquad.mobile', os.environ.get('SHOTS', 'shots'), []
+os.makedirs(OUT, exist_ok=True)
+def run(*a, check=True, timeout=240):
+    r = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode: raise RuntimeError(f"{' '.join(a)[:120]}: {(r.stdout + r.stderr)[-900:]}")
+    return r.stdout
+sim = lambda *a, **k: run('xcrun', 'simctl', *a, **k)
+def say(t): notes.append(t); print('✓', t, flush=True)
+def flow(name, *steps):
+    f = tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False); f.write(f'appId: {PKG}\n---\n' + '\n'.join('- ' + s for s in steps) + '\n'); f.close()
+    try: run('maestro', 'test', f.name, timeout=400)
+    finally: sim('io', 'booted', 'screenshot', f'{OUT}/{name}.png', check=False)
+see = lambda t: f'extendedWaitUntil: {{visible: ".*{t}.*", timeout: 60000}}'
+tap = lambda t: f'tapOn: "{t}"'
+def db(sql, *a):
+    path = glob.glob(sim('get_app_container', 'booted', PKG, 'data').strip() + '/**/skisquad-demo.db', recursive=True)[0]
+    c = sqlite3.connect(path, timeout=10); r = c.execute(sql, a).fetchall(); c.close(); return r
+
+def main(app):
+    sim('install', 'booted', app); sim('privacy', 'booted', 'grant', 'location', PKG); sim('location', 'booted', 'set', '49.38463,20.08090')
+    flow('01-start', 'launchApp', see('Uruchom tryb demo'), 'scrollUntilVisible: {element: "Uruchom tryb demo", direction: DOWN}', tap('Uruchom tryb demo'), see('Rozpocznij jazdę'))
+    say('aplikacja uruchamia się na iOS, tryb demo działa')
+    flow('02-ekrany', tap('Mapa'), see('Ekipa na stoku'), tap('Ranking'), see('Maksymalna prędkość'), tap('Profil'), see('Historia zjazdów'))
+    say('zakładki Mapa, Ranking i Profil otwierają się')
+    flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), 'scrollUntilVisible: {element: "Używaj prawdziwego GPS", direction: DOWN, centerElement: true}', tap('Używaj prawdziwego GPS'), 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
+    began = int(time.time() * 1000)
+    pts = json.load(open(os.path.join(os.path.dirname(__file__), '../android/trasa.json')))
+    way = [p for i, p in enumerate(pts) if i % 4 == 0 and p[4] > 2]
+    flow('04-jazda', tap('Rozpocznij jazdę'), see('Zakończ'))
+    sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
+    flow('05-w-tle', 'pressKey: home'); time.sleep(3)
+    t0 = int(time.time() * 1000); sim('location', 'booted', 'start', '--speed=10', '--interval=1', *[f'{p[1]},{p[2]}' for p in way]); time.sleep(60)
+    t1 = int(time.time() * 1000); ts = [r[0] for r in db('select t from points where session_id=? and t between ? and ? order by t', sid, t0, t1)]
+    gap = max((b - a for a, b in zip(ts, ts[1:])), default=10**9) / 1000
+    say(f'aplikacja w tle na iOS: {len(ts)} pomiarów w {round((t1 - t0) / 1000)} s, największa przerwa {gap:.0f} s')
+    assert len(ts) > 24, 'za mało pomiarów w tle'
+    n = db('select count(*) from points where session_id=?', sid)[0][0]; sim('terminate', 'booted', PKG)
+    flow('06-odzyskiwanie', 'launchApp: {stopApp: false}', see('Znaleziono niedokończoną jazdę'), tap('Zakończ i zapisz')); time.sleep(5)
+    assert json.loads(db('select json from sessions where id=?', sid)[0][0])['status'] == 'finished', 'jazda nie została zapisana'
+    assert db('select count(*) from points where session_id=?', sid)[0][0] >= n, 'utracono pomiary'
+    say('po zabiciu procesu jazda została odzyskana i zapisana')
+
+err = None
+try: main(sys.argv[1])
+except Exception as e:
+    err = f'{type(e).__name__}: {e}'; sim('io', 'booted', 'screenshot', f'{OUT}/99-blad.png', check=False)
+    err += '\nLOG ' + sim('spawn', 'booted', 'log', 'show', '--last', '3m', '--style', 'compact', '--predicate', 'process == "SkiSquad" AND messageType >= 16', check=False)[-1800:]
+clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+print('::notice title=Symulator iPhone::' + clean('\n'.join(notes) or 'brak wyników'))
+if err: print('::error title=Symulator iPhone::' + clean(err)); sys.exit(1)

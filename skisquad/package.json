@@ -4,6 +4,7 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
+    "sql": "{ echo '-- PLIK GENEROWANY (npm run sql). Całość wklej w Supabase → SQL Editor → Run. Tylko na nowym, pustym projekcie.'; echo 'begin;'; cat supabase/migrations/*.sql; echo 'commit;'; } > supabase/setup.sql",
     "start": "expo start --dev-client",
     "web": "expo start --web",
     "android": "expo run:android",

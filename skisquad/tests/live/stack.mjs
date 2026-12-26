@@ -1,7 +1,7 @@
 // Prawdziwy serwer logowania Supabase (GoTrue) + PostgREST + PostgreSQL + skrzynka SMTP na localhost.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import http from 'node:http'; import net from 'node:net'; import path from 'node:path';
 import pg from 'pg';
 const root = path.resolve(import.meta.dirname, '../..'), DB = process.env.TEST_DATABASE_URL, BIN = process.env.SUPA_BIN, SECRET = 'tylko-do-testow-lokalnych-0123456789abcdef';
@@ -21,7 +21,7 @@ export async function up() {
   const auth = `${BIN}/gotrue/usr/local/bin/auth`; execFileSync(auth, ['migrate'], { env, cwd: `${BIN}/gotrue`, stdio: 'pipe' });
   const stub = readFileSync(path.join(root, 'tests/db/stub.sql'), 'utf8').split('\n').filter((l) => !/^do \$\$|create schema auth|auth\.users|function auth\.uid/.test(l)).join('\n');
   await c.query(`create schema storage; grant usage on schema storage to anon, authenticated, service_role; ${stub}`);
-  for (const f of readdirSync(path.join(root, 'supabase/migrations')).sort()) await c.query(readFileSync(path.join(root, 'supabase/migrations', f), 'utf8'));
+  await c.query(readFileSync(path.join(root, 'supabase/setup.sql'), 'utf8')); // ten sam plik, który wkleja użytkownik
   const kids = [spawn(auth, ['serve'], { env, cwd: `${BIN}/gotrue`, stdio: ['ignore', 'ignore', 'pipe'] }), spawn(`${BIN}/postgrest/bin/postgrest`, [], { env: { ...process.env, PGRST_DB_URI: url('authenticator'), PGRST_DB_SCHEMAS: 'public', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: SECRET, PGRST_SERVER_PORT: String(P), PGRST_SERVER_HOST: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] })];
   let log = ''; kids.forEach((k) => k.stderr.on('data', (d) => { log += d; }));
   for (let i = 0; ; i++) { const ok = await Promise.all([fetch(`http://127.0.0.1:${G}/health`), fetch(`http://127.0.0.1:${P}/`)]).then((r) => r.every((x) => x.ok)).catch(() => false); if (ok) break; if (i > 60) throw new Error('Serwer nie wstał: ' + log.slice(-1500)); await new Promise((r) => setTimeout(r, 250)); }

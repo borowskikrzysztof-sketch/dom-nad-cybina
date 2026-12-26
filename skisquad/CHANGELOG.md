@@ -4,3 +4,4 @@ Pierwsza wersja: nagrywanie i rozpoznawanie zjazdów, mapa ekipy z panoramą 3D,
 
 - Test zbudowanego APK na emulatorze Androida w CI.
 - Tylko używane kroje czcionek w paczce (z 34 do 7 plików).
+- Darmowy wariant na iPhone'a (IPA do podpisania zwykłym Apple ID), jeden plik SQL do wklejenia, test na symulatorze iPhone'a.

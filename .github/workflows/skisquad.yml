@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: { group: 'skisquad-${{ github.ref }}', cancel-in-progress: true }
+concurrency: { group: 'skisquad-${{ github.ref }}', cancel-in-progress: false }
 defaults: { run: { working-directory: skisquad } }
 jobs:
   testy:
@@ -59,3 +59,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: zrzuty-z-emulatora, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
+  iphone:
+    # Bez konta Apple Developer: niepodpisany IPA, który podpisuje się darmowym Apple ID (AltStore/Sideloadly).
+    runs-on: macos-26
+    timeout-minutes: 100
+    env:
+      APP_FREE: '1'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: skisquad/package-lock.json }
+      - run: npm ci
+      - run: npx expo prebuild -p ios --no-install && cd ios && pod install
+      - name: IPA
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphoneos -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error:|warning: unable|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
+          mkdir -p Payload && cp -R build/dev/Build/Products/Release-iphoneos/SkiSquad.app Payload/ && zip -qry SkiSquad.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: SkiSquad-iPhone, path: skisquad/SkiSquad.ipa, retention-days: 30 }
+      - name: Symulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/SkiSquad.xcworkspace -scheme SkiSquad -configuration Release -sdk iphonesimulator -derivedDataPath build/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | grep -E "error:|BUILD" | tee xcode.log || { grep -m3 "error:" xcode.log | sed 's/^/::error::/'; exit 1; }
+          curl -fsSL https://get.maestro.mobile.dev | bash && export PATH="$PATH:$HOME/.maestro/bin" MAESTRO_CLI_NO_ANALYTICS=1
+          ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}') && xcrun simctl boot $ID && xcrun simctl bootstatus $ID
+          python3 tests/ios/smoke.py build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: zrzuty-z-iphone, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }

@@ -15,6 +15,37 @@ Aplikacja bez żadnej konfiguracji działa w trybie demo (fikcyjna ekipa, symulo
 
 **Android z telefonu, bez komputera:** GitHub → *Actions* → *SkiSquad* → najnowsze uruchomienie → *Artifacts* → `SkiSquad-apk`. Rozpakuj ZIP, dotknij pliku APK i zezwól na instalację z tego źródła. To kompilacja z podpisem testowym.
 
+## ZA DARMO – cała ekipa za 0 zł
+Nie potrzeba karty płatniczej. Nic z poniższego samo nie zacznie kosztować.
+
+### Krok 1: serwer (ok. 10 minut, da się z telefonu)
+1. [supabase.com](https://supabase.com) → *Start your project* → nowy projekt, region *Frankfurt*, plan *Free*.
+2. Otwórz na GitHubie plik `skisquad/supabase/setup.sql`, skopiuj całość, w Supabase wybierz *SQL Editor*, wklej i naciśnij *Run*.
+3. *Authentication → Sign In / Providers → Email*: wyłącz **Confirm email**. Dzięki temu nie potrzeba żadnej poczty. Konsekwencja: zapomniane hasło ustawisz znajomemu tylko Ty, w panelu. Zanim wyłączysz, wiedz, że ktoś może założyć konto na cudzy adres – do ekipy i tak wejdzie tylko z kodem.
+4. *Project Settings → API Keys*: skopiuj adres projektu i klucz **publishable** (nigdy *secret*).
+5. GitHub → *Settings → Secrets and variables → Actions → Variables*: dodaj `EXPO_PUBLIC_SUPABASE_URL` i `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Oba są jawne z założenia, danych pilnują reguły bazy.
+6. *Actions → SkiSquad → Run workflow*. Powstaną nowe pliki aplikacji połączone z Twoim serwerem.
+
+### Krok 2a: Android
+*Actions* → ostatnie uruchomienie → *SkiSquad-apk* → rozpakuj → zainstaluj. Działa bez terminu ważności. Aktualizacja: zainstaluj nowszy plik.
+
+### Krok 2b: iPhone bez płatnego konta
+Potrzebny jest **komputer** (Windows lub Mac) i zwykłe, darmowe Apple ID. Najwygodniej [AltStore Classic](https://faq.altstore.io/):
+1. Zainstaluj AltServer na komputerze, przez niego AltStore na iPhonie.
+2. *Ustawienia → Prywatność i ochrona → Tryb dewelopera* → włącz.
+3. Pobierz *SkiSquad-iPhone* z zakładki Actions, rozpakuj i otwórz `SkiSquad.ipa` w AltStore (*My Apps → +*).
+
+Ograniczenia Apple dla darmowego konta:
+- **Aplikacja działa 7 dni** i trzeba ją odświeżyć: AltStore robi to przy komputerze z włączonym AltServerem w tym samym Wi-Fi. Odśwież w przeddzień wyjazdu; na wyjazd dłuższy niż tydzień weź laptop.
+- Najwyżej 3 takie aplikacje na iPhonie. Dane zostają przy odświeżaniu.
+- Bez push, logowania Apple i Live Activity. Nagrywanie w tle, mapa, rankingi i e-mail z hasłem nie zależą od tych funkcji.
+- Instaluj IPA wyłącznie z własnego repozytorium. AltServer dostaje Twoje Apple ID, więc możesz użyć osobnego konta Apple.
+
+Repozytorium musi pozostać **publiczne**, żeby kompilacje były bez limitu. W prywatnym darmowa pula starcza na kilka kompilacji iPhone'a miesięcznie.
+
+---
+Dalsze rozdziały opisują pełniejszą konfigurację i sklepy z aplikacjami. Do używania w ekipie nie są potrzebne.
+
 ## 2. Serwer (Supabase, plan darmowy)
 1. Załóż projekt na [supabase.com](https://supabase.com), region w UE.
 2. Na komputerze z Node 22, w katalogu `skisquad`:
@@ -85,7 +116,7 @@ npm run export:web && npm run test:e2e   # wymaga Playwright
 |---|---|---|
 | [Supabase](https://supabase.com/pricing) | 0 zł: 500 MB bazy, 1 GB plików, 5 GB transferu | Pro od 25 USD/mies.; darmowy projekt usypia po tygodniu bez ruchu (latem trzeba go wznowić) |
 | [Expo EAS](https://expo.dev/pricing) | 0 zł: 15 kompilacji Android i 15 iOS miesięcznie | Starter 19 USD/mies. |
-| [Apple Developer](https://developer.apple.com/programs/whats-included/) | **99 USD/rok** – konieczne dla iPhone'a i TestFlight | – |
+| [Apple Developer](https://developer.apple.com/programs/whats-included/) | 99 USD/rok – tylko dla TestFlight i App Store; darmowa droga jest opisana wyżej | – |
 | [Google Play](https://support.google.com/googleplay/android-developer/answer/6112435) | 25 USD jednorazowo, tylko dla publikacji w sklepie (APK bez opłat) | – |
 | Mapy, pogoda, Expo Push, Firebase FCM | 0 zł | Open-Meteo jest darmowe tylko do użytku niekomercyjnego |
 
