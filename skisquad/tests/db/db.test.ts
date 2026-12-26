@@ -11,7 +11,8 @@ import { bialka, road } from '../core/helpers';
 
 const url = process.env.TEST_DATABASE_URL;
 const root = new URL('../../supabase/migrations/', import.meta.url);
-const DAY = Date.now() - 3 * 86400_000;
+// zawsze 9:00 UTC: serwer liczy dni po polsku, więc jazda „o tej porze” psuła test między 23:00 a 24:00 UTC
+const DAY = Math.floor(Date.now() / 86400_000 - 3) * 86400_000 + 9 * 3600_000;
 let pool: pg.Pool, admin: pg.Client;
 
 /** Wykonuje zapytania jako zalogowany użytkownik – dokładnie tak, jak robi to PostgREST. */
