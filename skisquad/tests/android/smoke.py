@@ -106,6 +106,12 @@ def main(apk):
     before = db('select count(*) from points where session_id=?', sid)[0][0]
     sh(f'am force-stop {PKG}'); sh('dumpsys battery reset'); sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2)
     sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
+    # awaria przy starcie bywa losowa, więc zabicie i powrót powtarzamy, gdy GPS cały czas podaje ruch
+    e = pts[-1]
+    for k in range(6):
+        time.sleep(1.5); drive([[i, e[1] + (i % 2) * 4e-5, e[2], e[3], 1.0] for i in range(6)])
+        info = sh(f'dumpsys activity exit-info {PKG}'); assert 'CRASH' not in info, f'aplikacja padła przy uruchomieniu nr {k + 1} po zabiciu'
+        if k < 5: sh(f'am force-stop {PKG}'); time.sleep(1); sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
     find('Wróć do jazdy', 90); shot('05-odzyskiwanie')
     n = db('select count(*) from points where session_id=?', sid)[0][0]; assert n >= before, 'utracono pomiary'
     assert 'isForeground=true' in sh(f'dumpsys activity services {PKG}'), 'po zabiciu procesu usługa GPS nie wróciła'
@@ -144,6 +150,8 @@ if __name__ == '__main__':
         except Exception: now = ''
         crashed = bool(system0 and now and now.split()[0] != system0)
         err += f'\nprocesy: {system0} -> {now}' + diag('GPS', 'shell', f'dumpsys activity services {PKG} | grep -E "isForeground|startRequested|crashCount" | head; dumpsys location | grep -E "{PKG}|last location|ProviderRequest" | head -20')
+        crash = adb('logcat', '-b', 'crash', '-d', '-v', 'raw', check=False, timeout=25)
+        print('ŚLAD AWARII\n' + crash[-14000:], flush=True); err += '\n--- AWARIA\n' + crash[:1800]
         err += diag('APLIKACJA', 'shell', f'pidof {PKG}; dumpsys activity exit-info {PKG} | head -25; dumpsys activity activities | grep -m3 Resumed') + diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
         try: err += '\n--- EMULATOR\n' + open('emulator.log', errors='replace').read()[-2500:] + subprocess.run('adb devices; ps aux | grep [q]emu | cut -c1-120; free -m; dmesg 2>/dev/null | tail -5', shell=True, capture_output=True, timeout=20).stdout.decode()
         except Exception as x: err += f'\n--- EMULATOR: {x}'
