@@ -114,10 +114,12 @@ if __name__ == '__main__':
     try: main(sys.argv[1])
     except Exception as e:
         err = f'{type(e).__name__}: {e}'
+        def diag(name, *a):
+            try: return f'\n--- {name}\n' + adb(*a, check=False, timeout=25)[-2500:]
+            except Exception as x: return f'\n--- {name}: {type(x).__name__}'
+        err += diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
         try: shot('99-blad')
         except Exception: pass
-        log = adb('logcat', '-d', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', '*:S', check=False)
-        err += '\nLOGCAT ' + log[-2500:]
     clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
     print('::notice title=Emulator Android::' + clean('\n'.join(notes) or 'brak wyników'))
     if err: print('::error title=Emulator Android::' + clean(err)); sys.exit(1)

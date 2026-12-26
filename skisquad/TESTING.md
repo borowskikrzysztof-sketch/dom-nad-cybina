@@ -6,6 +6,7 @@
 | Algorytmy, SQLite, kolejka offline, demo | `npm test` | 40/40 |
 | Baza: RLS, role, rankingi, duplikaty, współbieżność (8 osób) | `npm run test:db` | 22/22 na PostgreSQL 16 |
 | Kod aplikacji ↔ prawdziwy Supabase Auth 2.200 i PostgREST 16.8 | `npm run test:live` | 14/14 |
+| Ten sam przepływ na serwerze ekipy w chmurze Supabase, z Realtime i Storage (konta testowe są usuwane) | `npm run test:cloud` | 14/14 |
 | Cała aplikacja w przeglądarce (demo) | `npm run test:e2e` | 13/13 |
 | Typy TypeScript, pakiety JS iOS/Android/web, `expo prebuild` | – | bez błędów |
 | Prawdziwy APK na emulatorze Androida 14: ekrany, GPS przy wygaszonym ekranie, zabicie procesu | `tests/android/smoke.py` (GitHub Actions) | wynik w zakładce Actions |
@@ -18,7 +19,6 @@ Co obejmują m.in.: błąd dystansu (< 10% przy zwykłym szumie, < 17% z zanikam
 - nagrywanie przy zablokowanym ekranie, zużycie baterii, prawdziwy GPS i barometr
 - Live Activity, powiadomienie Androida, push, aparat, haptyka, logowanie Apple/Google
 - mapa MapLibre i pobieranie map offline na urządzeniu
-- Supabase Realtime i Storage w chmurze (jest zapasowe odświeżanie co 30 s)
 - kompilacja i podpis iOS
 
 ## Scenariusze na telefonie (iPhone i Android)

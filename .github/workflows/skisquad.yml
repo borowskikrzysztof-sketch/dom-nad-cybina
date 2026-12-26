@@ -72,6 +72,8 @@ jobs:
           nohup $SDK/emulator/emulator -avd ski -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
           for i in $(seq 150); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ $i = 150 ] && diag; sleep 2; done
           timeout 1200 python3 tests/android/smoke.py android/app/build/outputs/apk/release/app-release.apk
+      - if: always()
+        run: bash tests/android/images.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: zrzuty-z-emulatora, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
@@ -122,6 +124,8 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev | bash && export PATH="$PATH:$HOME/.maestro/bin" MAESTRO_CLI_NO_ANALYTICS=1
           ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | grep -oE '[0-9A-F-]{36}') && xcrun simctl boot $ID && xcrun simctl bootstatus $ID
           python3 tests/ios/smoke.py build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
+      - if: always()
+        run: bash tests/android/images.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: zrzuty-z-iphone, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }

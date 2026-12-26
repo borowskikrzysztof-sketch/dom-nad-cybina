@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/core",
     "test:db": "bash scripts/test-db.sh",
+    "test:cloud": "NODE_USE_ENV_PROXY=1 RUNID=$(date +%s) vitest run --config tests/cloud/vitest.config.mts --root .",
     "test:live": "bash scripts/test-db.sh live",
     "test:e2e": "node tests/e2e/run.mjs"
   },
