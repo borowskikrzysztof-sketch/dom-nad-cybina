@@ -3,7 +3,7 @@ import type { GpsPoint } from '../core/types';
 import { api, plError, supabase } from '../data/supabase';
 import { nearestResort } from './resorts';
 import { useApp } from '../state/app';
-import { importPoints, resortOf } from '../tracking/recorder';
+import { importPoints, removeSession, resortOf } from '../tracking/recorder';
 /** Nagrywanie w tle przez osobną aplikację Overland (iPhone + wersja internetowa). */
 export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number };
 const rpc = async (f: string, a?: object): Promise<any> => { const { data, error } = await supabase.rpc(f, a); if (error) throw new Error(plError(error)); return data; };
@@ -24,6 +24,10 @@ async function run(now: boolean) {
   for (let after = '-infinity'; ;) { const r: any[] = await rpc('tracker_fetch', { p_after: after }); for (const x of r) all.push({ t: Date.parse(x.t), lat: x.lat, lon: x.lon, alt: x.alt, acc: x.acc, spd: x.spd, hdg: x.hdg, baro: null }); if (r.length < 1000) break; after = r[r.length - 1].t; }
   for (const c of chunks(all)) {
     const from = c[0].t, to = c[c.length - 1].t; if (!now && Date.now() - to < IDLE) continue;
+    const over = (await store.sessions()).filter((s) => s.startedAt <= to && (s.endedAt ?? Date.now()) >= from);
+    if (over.some((s) => s.status !== 'finished')) continue; // trwa jazda w SkiSquad – zdecydujemy po jej zakończeniu
+    // Ktoś nacisnął „Rozpocznij jazdę” i zablokował telefon: zapis strony ma dziury, więc wygrywa pełniejszy ślad z Overland
+    for (const s of over) { const own = (await store.points(s.id)).length, his = c.filter((q) => near(q) && q.t >= s.startedAt && q.t <= (s.endedAt ?? 0)).length; if (!s.overrides.length && his > own * 1.2) await removeSession(s.id); }
     // Dom, praca i dojazd nas nie interesują: zostawiamy tylko odcinek od pierwszego do ostatniego punktu w ośrodku
     let a = c.findIndex(near), b = c.length - 1; if (a >= 0) while (!near(c[b])) b--; 
     const taken = (await store.sessions()).map((s) => [s.startedAt, s.endedAt ?? Date.now()]);

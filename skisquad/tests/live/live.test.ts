@@ -82,6 +82,12 @@ describe('nagrywanie w tle przez Overland', () => {
     const s0 = (await st().store!.sessions()).find((x) => x.startedAt >= day[0].t - 1000 && x.startedAt <= day[0].t + 1000)!; expect((await st().store!.points(s0.id)).every((q) => q.lat < 50)).toBe(true);
     await vi.waitFor(async () => { await app.sync(true); expect(st().sync).toMatchObject({ left: 0, busy: false }); }, 15000); const mine = (await st().store!.runs()).filter((x) => x.sessionId === s0.id); expect(mine.length + before).toBe((await st().store!.runs()).length); expect(mine.map((x) => [x.verified, x.flags])).toEqual(mine.map(() => [true, []]));
     await send(day.slice(0, 1000)); expect((await T.trackerImport()).sessions).toBe(0); // ponowna wysyłka z telefonu niczego nie dubluje
+    // jazda włączona także w SkiSquad, ale telefon zablokowany: dziurawy zapis ustępuje pełnemu, także na serwerze
+    const d2 = simulateDay(r, Date.now() - 30 * 3600_000, 2, { seed: 12, skill: 0.6 }).points, { importPoints } = await import('../../src/tracking/recorder'), weak = await importPoints(d2.filter((_, i) => i < 60 || i > d2.length - 60), 'bialka');
+    const settle = () => vi.waitFor(async () => { await app.sync(true); expect(st().sync).toMatchObject({ left: 0, busy: false }); }, 15000); await settle();
+    for (let i = 0; i < d2.length; i += 1000) await send(d2.slice(i, i + 1000)); expect((await T.trackerImport()).runs).toBe(analyze(d2, r).runs.length); await settle();
+    expect(await st().store!.session(weak.id)).toBeNull(); expect((await s.db.query('select count(*)::int n from public.tracking_sessions where id=$1', [weak.id])).rows[0].n).toBe(0);
+    expect((await st().store!.runs()).filter((x) => x.start >= d2[0].t && x.end <= d2[d2.length - 1].t + 1000).map((x) => x.verified)).toEqual([true, true]);
     await T.trackerOff(); expect((await send(day.slice(0, 5))).ok).toBe(false);
   });
 });
