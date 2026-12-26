@@ -37,7 +37,7 @@ Po „Zakończ": pełna analiza → zjazdy w SQLite → kolejka `outbox` → RPC
 - Aplikacja nie ma uprawnień do kolumn z wynikami weryfikacji – nie może wpisać sobie rekordu.
 - Ranking: dwie niezależne tabele (prędkość jednego zjazdu, suma dystansu). Zakresy: dzień, wyjazd, sezon (1 VII–30 VI), wszystkie. Strefa Europe/Warsaw.
 - Pozycja na żywo: jedna, ostatnia, na osobę. Zapis i odczyt tylko w ekipach z włączoną zgodą; wyłączenie od razu kasuje pozycję.
-- Kody zaproszeń: 8 znaków, ważne 7 dni, limit prób.
+- Kody zaproszeń: 8 losowych znaków, ważne do 14 dni, z limitem użyć; administrator zarządza członkami.
 - Tokeny logowania są w pęku kluczy / Keystore. Zdjęcia w prywatnych zasobnikach, podpisane adresy; EXIF usuwany w telefonie.
 - Eksport danych i usunięcie konta kasujące wszystko (RODO) są w Ustawieniach.
 - Granica ochrony: ktoś, kto zmodyfikuje aplikację, może wysłać spreparowany, fizycznie wiarygodny ślad. Dla ekipy znajomych to akceptowalne.
