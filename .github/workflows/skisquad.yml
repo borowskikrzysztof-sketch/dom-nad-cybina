@@ -5,10 +5,15 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # Dane publiczne z założenia (klucz „anon”): są w każdej kopii aplikacji. Dostępu pilnują reguły RLS w bazie.
+  EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL || 'https://fllfpmguvmflcqfqmllv.supabase.co' }}
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsbGZwbWd1dm1mbGNxZnFtbGx2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMTIyODMsImV4cCI6MjExMzg4ODI4M30.-7DN3u_xN1MEqZ2FZW1CjZvWeWWFfjs6YpMFtwDGc4M' }}
 defaults: { run: { working-directory: skisquad } }
 jobs:
   testy:
     runs-on: ubuntu-latest
+    env: { EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' }
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +40,7 @@ jobs:
       # Bez zmian w kodzie aplikacji nie budujemy jej drugi raz.
       - id: gotowe
         uses: actions/cache/restore@v4
-        with: { path: skisquad/android/app/build/outputs/apk/release, key: "apk-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ vars.EXPO_PUBLIC_SUPABASE_URL }}" }
+        with: { path: skisquad/android/app/build/outputs/apk/release, key: "apk-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ env.EXPO_PUBLIC_SUPABASE_URL }}" }
       - if: steps.gotowe.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
@@ -46,9 +51,6 @@ jobs:
       - if: steps.gotowe.outputs.cache-hit != 'true'
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
         working-directory: skisquad/android
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       - if: steps.gotowe.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -79,8 +81,6 @@ jobs:
     timeout-minutes: 100
     env:
       APP_FREE: '1'
-      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,7 +92,7 @@ jobs:
           path: |
             skisquad/SkiSquad.ipa
             skisquad/build/sim/Build/Products/Release-iphonesimulator/SkiSquad.app
-          key: "ios-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ vars.EXPO_PUBLIC_SUPABASE_URL }}"
+          key: "ios-${{ hashFiles('skisquad/app/**', 'skisquad/src/**', 'skisquad/assets/**', 'skisquad/index.ts', 'skisquad/app.config.ts', 'skisquad/package-lock.json') }}-${{ env.EXPO_PUBLIC_SUPABASE_URL }}"
       - if: steps.gotowe.outputs.cache-hit != 'true'
         run: npm ci
       - if: steps.gotowe.outputs.cache-hit != 'true'
