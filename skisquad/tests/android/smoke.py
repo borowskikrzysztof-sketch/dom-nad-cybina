@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Test prawdziwego APK na emulatorze Androida (obraz google_apis, adb root).
+Sprawdza start aplikacji, ekrany, nagrywanie GPS przy wygaszonym ekranie i odzyskanie jazdy po zabiciu procesu.
+Użycie: python3 tests/android/smoke.py app.apk"""
+import json, os, re, sqlite3, subprocess, sys, tempfile, time
+import xml.etree.ElementTree as ET
+
+PKG, OUT = 'app.skisquad.mobile', os.environ.get('SHOTS', 'shots')
+os.makedirs(OUT, exist_ok=True)
+notes = []
+
+def adb(*a, check=True, binary=False, timeout=90):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
+    if check and r.returncode: raise RuntimeError(f"adb {' '.join(a)}: {r.stderr.decode()[:300]}")
+    return r.stdout if binary else r.stdout.decode('utf8', 'replace')
+sh = lambda c, **k: adb('shell', c, **k)
+def shot(name): open(f'{OUT}/{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p', binary=True))
+def say(t): notes.append(t); print('✓', t, flush=True)
+
+def ui():
+    sh('uiautomator dump /sdcard/ui.xml', check=False)
+    try: root = ET.fromstring(sh('cat /sdcard/ui.xml', check=False).strip())
+    except ET.ParseError: return []
+    sh('rm -f /sdcard/ui.xml', check=False)
+    out = []
+    for n in root.iter('node'):
+        t = n.get('content-desc') or n.get('text')
+        if t: x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', n.get('bounds'))); out.append((t, (x1 + x2) // 2, (y1 + y2) // 2, n.get('checked')))
+    return out
+def find(rx, timeout=60, scroll=False):
+    end, seen = time.time() + timeout, []
+    while time.time() < end:
+        seen = ui()
+        for n in seen:
+            if re.search(rx, n[0]) and n[2] > 0: return n
+        if scroll: sh('input swipe 500 1500 500 900 300')
+        time.sleep(1)
+    raise AssertionError(f'brak „{rx}”; na ekranie: ' + ' | '.join(n[0] for n in seen)[:900])
+def tap(rx, **k): n = find(rx, **k); sh(f'input tap {n[1]} {n[2]}'); return n
+def link(path): sh(f"am start -W -a android.intent.action.VIEW -d 'skisquad:///{path}' {PKG}")
+def alive():
+    p = sh(f'pidof {PKG}', check=False).strip()
+    if not p: raise AssertionError('proces aplikacji nie działa')
+    return p
+
+def db(sql, *args):
+    with tempfile.TemporaryDirectory() as d:
+        for s in ('', '-wal'):
+            adb('pull', f'/data/data/{PKG}/files/SQLite/skisquad-demo.db{s}', f'{d}/x.db{s}', check=False)
+        c = sqlite3.connect(f'{d}/x.db'); r = c.execute(sql, args).fetchall(); c.close(); return r
+
+def fix(p): adb('emu', 'geo', 'fix', str(p[2]), str(p[1]), str(p[3]), '10', f'{p[4] * 1.943844:.2f}')
+def drive(points):
+    t0 = time.time()
+    for p in points:
+        time.sleep(max(0, t0 + p[0] - points[0][0] - time.time())); fix(p)
+
+def main(apk):
+    adb('root'); time.sleep(3); adb('wait-for-device')
+    for k in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh(f'settings put global {k} 0')
+    sh('settings put secure location_mode 3'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000')
+    adb('install', '-g', apk, timeout=240); adb('logcat', '-c')
+    sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
+    tap('Uruchom tryb demo', timeout=120, scroll=True)
+    start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
+
+    for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('historia', 'zjazd'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:
+        link(path); find(rx); shot('02-' + path); alive()
+    say('ekrany Mapa, Ranking, Profil, Historia, Osiągnięcia i Laboratorium otwierają się')
+    link('pogoda')
+    try: find(r'-?\d+\s?°', 40); say('prognoza Open-Meteo pobrana na żywo')
+    except AssertionError as e: notes.append('UWAGA pogoda: ' + str(e)[:300])
+    shot('03-pogoda')
+
+    link('ustawienia'); tap('Używaj prawdziwego GPS', scroll=True); time.sleep(1); shot('04-ustawienia')
+    pts = json.load(open(os.path.join(os.path.dirname(__file__), 'trasa.json')))
+    fix(pts[0]); link(''); began = int(time.time() * 1000); tap('^Rozpocznij jazdę$'); time.sleep(4)
+    hold = (int(sh('wm size').split()[-1].split('x')[0]) * 3 // 4, start[2])
+    svc = sh(f'dumpsys activity services {PKG}')
+    assert 'isForeground=true' in svc, 'brak usługi pierwszoplanowej: ' + svc[:400]
+    say('nagrywanie działa jako usługa pierwszoplanowa')
+    drive([[i, *pts[0][1:]] for i in range(5)])
+    sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
+
+    sh('dumpsys battery unplug'); sh('input keyevent KEYCODE_HOME'); sh('input keyevent KEYCODE_SLEEP'); time.sleep(3)
+    assert 'mWakefulness=Awake' not in sh('dumpsys power'), 'ekran się nie wygasił'
+    t0 = int(time.time() * 1000)
+    drive(pts); t1 = int(time.time() * 1000); time.sleep(3)
+    ts = [r[0] for r in db('select t from points where session_id=? and t>=? and t<=? order by t', sid, t0, t1)]
+    gap = max((b - a for a, b in zip(ts, ts[1:])), default=10**9) / 1000
+    say(f'ekran wygaszony, inna aplikacja na wierzchu: {len(ts)} pomiarów w {round((t1 - t0) / 1000)} s, największa przerwa {gap:.0f} s')
+    assert len(ts) > 0.4 * len(pts), 'za mało pomiarów przy wygaszonym ekranie'
+
+    before = db('select count(*) from points where session_id=?', sid)[0][0]
+    sh(f'am force-stop {PKG}'); sh('dumpsys battery reset'); sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2)
+    sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
+    find('Znaleziono niedokończoną jazdę', 90); shot('05-odzyskiwanie')
+    assert db('select count(*) from points where session_id=?', sid)[0][0] >= before, 'utracono pomiary'
+    tap('Wznów nagrywanie'); time.sleep(3)
+    say('po zabiciu procesu aplikacja proponuje wznowienie, pomiary zachowane')
+    link('jazda'); time.sleep(3); shot('06-jazda')
+    sh(f'input swipe {hold[0]} {hold[1]} {hold[0]} {hold[1]} 1800')
+    for _ in range(20):
+        time.sleep(1); s = json.loads(db('select json from sessions where id=?', sid)[0][0])
+        if s['status'] == 'finished': break
+    shot('07-po-zakonczeniu'); assert s['status'] == 'finished', 'jazda nie została zakończona'
+    runs = [json.loads(r[0]) for r in db('select json from runs where session_id=?', sid)]
+    say(f"zapisane zjazdy: {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, maks. ' + str(round(r['maxSpeed'] * 3.6, 1)) + ' km/h' for r in runs)}")
+    assert len(runs) == 1, 'zła liczba zjazdów'
+    link('ustawienia'); find('Laboratorium GPS'); alive()
+
+if __name__ == '__main__':
+    err = None
+    try: main(sys.argv[1])
+    except Exception as e:
+        err = f'{type(e).__name__}: {e}'
+        try: shot('99-blad')
+        except Exception: pass
+        log = adb('logcat', '-d', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', '*:S', check=False)
+        err += '\nLOGCAT ' + log[-2500:]
+    clean = lambda t: t.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+    print('::notice title=Emulator Android::' + clean('\n'.join(notes) or 'brak wyników'))
+    if err: print('::error title=Emulator Android::' + clean(err)); sys.exit(1)
