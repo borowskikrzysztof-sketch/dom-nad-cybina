@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/core",
     "test:db": "bash scripts/test-db.sh",
+    "test:live": "bash scripts/test-db.sh live",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {

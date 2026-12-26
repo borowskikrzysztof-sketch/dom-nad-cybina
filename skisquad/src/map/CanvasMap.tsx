@@ -74,12 +74,12 @@ export function CanvasMap({ resort, view, people = [], me, meetings = [], track,
     {track ? null : scene.signs.map((q, i) => <Pinned key={`s${i}`} at={q} s={s} ax={compact ? 9 : 11} ay={compact ? 9 : 11}><LiftSign size={compact ? 18 : 22} /></Pinned>)}
     {me ? <Pinned at={at(me.lat, me.lon)} s={s} ax={compact ? 12 : 13} ay={compact ? 12 : 13}><Dot size={compact ? 24 : 26} /></Pinned> : null}
     {meetings.map((m) => <Pinned key={m.id} at={!isPano || front(m.lon, m.lat) ? at(m.lat, m.lon) : null} s={s} ax={40} ay={42} w={80}><MeetPin m={m} /></Pinned>)}
-    {people.map((p) => <Pinned key={p.id} at={!isPano || front(p.lon, p.lat) ? at(p.lat, p.lon) : null} s={s} ax={an.x} ay={an.y}><Pressable hitSlop={8} onPress={() => onPerson?.(p.id)}><PersonPin p={p} compact={compact} /></Pressable></Pinned>)}
+    {people.map((p) => <Pinned key={p.id} at={!isPano || front(p.lon, p.lat) ? at(p.lat, p.lon) : null} s={s} ax={an.x} ay={an.y}><Pressable accessibilityRole="button" hitSlop={8} onPress={() => onPerson?.(p.id)}><PersonPin p={p} compact={compact} /></Pressable></Pinned>)}
     {cursor ? <Pinned at={at(cursor.lat, cursor.lon)} s={s} ax={11} ay={11}><Dot size={22} /></Pinned> : null}
   </Animated.View>;
   return <View style={{ flex: 1, overflow: 'hidden', backgroundColor: isPano ? '#CBDDF0' : t.bg2 }} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setBox({ w, h }); }}>
     {isPano ? null : <LinearGradient colors={t.dark ? ['#12395C', '#0A2642'] : ['#FFFFFF', '#CFE9F7']} style={{ position: 'absolute', inset: 0 }} />}
-    {box ? interactive ? <GestureDetector gesture={g}><View style={{ flex: 1 }} collapsable={false}>{content}</View></GestureDetector> : <Pressable style={{ flex: 1 }} onPress={onPress} accessibilityLabel="Otwórz mapę"><View style={{ flex: 1 }} pointerEvents="none">{content}</View></Pressable> : null}
+    {box ? interactive ? <GestureDetector gesture={g}><View style={{ flex: 1 }} collapsable={false}>{content}</View></GestureDetector> : <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onPress} accessibilityLabel="Otwórz mapę"><View style={{ flex: 1 }} pointerEvents="none">{content}</View></Pressable> : null}
   </View>;
 }
 /** Element o stałym rozmiarze na ekranie niezależnie od powiększenia mapy. */

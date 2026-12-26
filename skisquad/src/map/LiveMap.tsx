@@ -27,7 +27,7 @@ export function LiveMap({ resort, people = [], me, meetings = [], track, cursor,
     {tr ? <GeoJSONSource id="track" data={tr}><Layer id="track-h" type="line" style={{ lineColor: '#fff', lineWidth: 9, lineCap: 'round', lineJoin: 'round' }} /><Layer id="track-l" type="line" style={{ lineColor: ['get', 'color'], lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} /></GeoJSONSource> : null}
     {me ? <Marker id="me" lngLat={[me.lon, me.lat]} anchor="center"><View><Dot size={26} /></View></Marker> : null}
     {meetings.map((m) => <Marker key={m.id} id={m.id} lngLat={[m.lon, m.lat]} anchor="bottom"><View><MeetPin m={m} /></View></Marker>)}
-    {people.map((p) => <Marker key={p.id} id={p.id} lngLat={[p.lon, p.lat]} anchor="bottom-left" offset={[-21, 8]}><Pressable onPress={() => onPerson?.(p.id)}><PersonPin p={p} /></Pressable></Marker>)}
+    {people.map((p) => <Marker key={p.id} id={p.id} lngLat={[p.lon, p.lat]} anchor="bottom-left" offset={[-21, 8]}><Pressable accessibilityRole="button" onPress={() => onPerson?.(p.id)}><PersonPin p={p} /></Pressable></Marker>)}
     {cursor ? <Marker id="cursor" lngLat={[cursor.lon, cursor.lat]} anchor="center"><View><Dot /></View></Marker> : null}
   </Map></View>;
 }

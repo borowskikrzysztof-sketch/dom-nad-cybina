@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: BUNDLE, supportsTablet: false, usesAppleSignIn: true,
     config: { usesNonExemptEncryption: false },
-    infoPlist: { CFBundleDevelopmentRegion: 'pl', CFBundleLocalizations: ['pl'], UIRequiresFullScreen: true, NSLocationTemporaryUsageDescriptionDictionary: { Ride: LOC } },
+    infoPlist: { CFBundleDevelopmentRegion: 'pl', CFBundleLocalizations: ['pl'], UIRequiresFullScreen: true, NSLocationTemporaryUsageDescriptionDictionary: { ExpoLocationFullAccuracy: LOC } },
     privacyManifests: {
       NSPrivacyTracking: false, NSPrivacyTrackingDomains: [],
       NSPrivacyAccessedAPITypes: [{ NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] }, { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1'] }, { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1'] }, { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] }],
@@ -26,7 +26,8 @@ const config: ExpoConfig = {
   },
   web: { bundler: 'metro', output: 'single', favicon: './assets/icon/favicon.png' },
   plugins: [
-    'expo-router', 'expo-apple-authentication', 'expo-secure-store', 'expo-sqlite', 'expo-font', 'expo-image', 'expo-sharing', 'expo-web-browser', 'expo-asset', '@maplibre/maplibre-react-native',
+    'expo-router', 'expo-apple-authentication', 'expo-sqlite', 'expo-font', 'expo-image', 'expo-sharing', 'expo-web-browser', 'expo-asset', '@maplibre/maplibre-react-native',
+    ['expo-secure-store', { faceIDPermission: false }],
     ['expo-splash-screen', { image: './assets/icon/splash.png', imageWidth: 190, backgroundColor: '#164E75' }],
     ['expo-location', { locationWhenInUsePermission: LOC, locationAlwaysAndWhenInUsePermission: false, locationAlwaysPermission: false, isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: false, isAndroidForegroundServiceEnabled: true }],
     ['expo-notifications', { icon: './assets/icon/notification.png', color: '#0066FF', defaultChannel: 'squad' }],

@@ -153,6 +153,8 @@ export async function start(): Promise<GpsPermission> {
     scope = app.backend.mode === 'demo' ? 'demo' : app.backend.userId; store = app.store; warned = 0; lastPush = lastPresence = 0;
     const today = dayKey(Date.now()), trips = (await store.get<any[]>(`q:trips:${app.groupId}`)) ?? [];
     const trip = trips.find((t) => t.startsOn <= today && t.endsOn >= today);
+    // jazda w ośrodku i terminie wyjazdu ekipy = udział w jego rankingu
+    if (trip && trip.resortId === app.resortId && !trip.members?.includes(app.backend.userId)) app.backend.setTripMember(trip.id, true).catch(() => {});
     const s: Session = { id: newId(), resortId: app.resortId, tripId: app.backend.mode === 'live' ? trip?.id ?? null : 'demo-wyjazd', startedAt: Date.now(), endedAt: null, status: 'recording', pauses: [], totals: null, overrides: [], synced: false };
     engine = new TrackEngine(resortById(s.resortId), scope === 'demo');
     await store.saveSession(s); await setActive({ scope, sessionId: s.id }); set({ session: s, status: 'recording', live: engine.live() });
