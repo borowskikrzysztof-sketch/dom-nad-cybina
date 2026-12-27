@@ -10,7 +10,7 @@
 | Cała aplikacja w przeglądarce (demo) | `npm run test:e2e` | 13/13 |
 | Typy TypeScript, pakiety JS iOS/Android/web, `expo prebuild` | – | bez błędów |
 | Aplikacja na symulatorze iPhone'a: ekrany, GPS w tle, zabicie procesu | `tests/ios/smoke.py` (GitHub Actions) | w tle: 61 pomiarów w 60 s; aktualny wynik w zakładce Actions |
-| Prawdziwy APK na emulatorze Androida 14: ekrany, GPS przy wygaszonym ekranie, zabicie procesu | `tests/android/smoke.py` (GitHub Actions) | GPS przy wygaszonym ekranie: 41–45 pomiarów w 54 s ruchu; losowa awaria przy starcie (GWP-ASan w silniku Hermes) wyłączona w manifeście; aktualny – wynik w zakładce Actions |
+| Prawdziwy APK na emulatorze Androida 14: ekrany, GPS przy wygaszonym ekranie, zabicie procesu | `tests/android/smoke.py` (GitHub Actions) | GPS przy wygaszonym ekranie: 41–45 pomiarów w 54 s ruchu; losowa awaria przy starcie (GWP-ASan w silniku Hermes) wyłączona w manifeście; ciśnienie emulatora musi iść za wysokością, bo Android koryguje nim wysokość z GPS; aktualny – wynik w zakładce Actions |
 
 Co obejmują m.in.: błąd dystansu (< 10% przy zwykłym szumie, < 17% z zanikami sygnału), odrzucanie skoków prędkości, samochód i chodzenie poza statystykami, odzyskanie sesji po zabiciu procesu, ponowna wysyłka bez duplikatów, rejestracja z kodem, reset hasła, przełączanie kont, brak dostępu obcych do pozycji, usunięcie konta.
 

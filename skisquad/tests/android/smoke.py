@@ -59,7 +59,10 @@ def db(sql, *args):
             adb('pull', f'/data/data/{PKG}/files/SQLite/skisquad-demo.db{s}', f'{d}/x.db{s}', check=False)
         c = sqlite3.connect(f'{d}/x.db'); r = c.execute(sql, args).fetchall(); c.close(); return r
 
-def fix(p): adb('emu', 'geo', 'fix', str(p[2]), str(p[1]), str(p[3]), '10', f'{p[4] * 1.943844:.2f}')
+def fix(p):
+    # Android łączy wysokość z GPS z barometrem; stałe ciśnienie emulatora „zamrażało” wysokość w trakcie zjazdu
+    adb('emu', 'sensor', 'set', 'pressure', f'{1013.25 * (1 - p[3] / 44330) ** 5.255:.3f}')
+    adb('emu', 'geo', 'fix', str(p[2]), str(p[1]), str(p[3]), '10', f'{p[4] * 1.943844:.2f}')
 def drive(points):
     t0 = time.time()
     for p in points:
