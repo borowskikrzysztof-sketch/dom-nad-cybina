@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { withAndroidManifest } from 'expo/config-plugins';
 
 /** Identyfikatory zmień na własne przed pierwszą wysyłką do sklepów (raz użytego ID nie da się zmienić). */
 const BUNDLE = process.env.APP_BUNDLE_ID || 'app.skisquad.mobile';
@@ -6,6 +7,12 @@ const LOC = 'SkiSquad używa dokładnej lokalizacji do zapisywania Twoich zjazd�
 
 /** APP_FREE=1: bez funkcji wymagających płatnego konta Apple (logowanie Apple, push, Live Activity). */
 const FREE = process.env.APP_FREE === '1';
+
+/**
+ * Android 14+ losowo (ok. 1% uruchomień) włącza w aplikacjach próbkowanie pamięci GWP-ASan. Zbierając ślad stosu wychodzi ono
+ * poza stos włókien silnika Hermes i ubija aplikację przy starcie (SIGSEGV w android_unsafe_frame_pointer_chase).
+ */
+const withoutGwpAsan = (c: ExpoConfig) => withAndroidManifest(c, (m) => { (m.modResults.manifest.application![0].$ as Record<string, string>)['android:gwpAsanMode'] = 'never'; return m; });
 
 const config: ExpoConfig = {
   name: 'SkiSquad', slug: 'skisquad', scheme: 'skisquad', version: '1.0.0', orientation: 'portrait', userInterfaceStyle: 'automatic', icon: './assets/icon/icon.png',
@@ -39,6 +46,7 @@ const config: ExpoConfig = {
     ['expo-sensors', { motionPermission: 'Barometr poprawia dokładność wysokości i rozpoznawania wyciągów.' }],
     ...(FREE ? [] : [['expo-widgets', { bundleIdentifier: `${BUNDLE}.widgets`, groupIdentifier: `group.${BUNDLE}`, enablePushNotifications: false, frequentUpdates: true, widgets: [] }] as [string, any]]),
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
+    withoutGwpAsan as any,
   ],
   experiments: { typedRoutes: false, reactCompiler: false, ...(process.env.WEB_BASE ? { baseUrl: process.env.WEB_BASE } : {}) },
   extra: { free: FREE, eas: { projectId: process.env.EAS_PROJECT_ID } },

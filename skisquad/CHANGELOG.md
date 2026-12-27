@@ -4,6 +4,7 @@
 - Nagrywanie przy zablokowanym iPhonie w wersji internetowej przez darmową aplikację Overland: ślad trafia na serwer ekipy, a SkiSquad zamienia go w zjazdy.
 - Import pliku GPX.
 - Zmiana hasła w Ustawieniach.
+- Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
 - Zacięty barometr w telefonie nie kasuje już zjazdów: aplikacja przechodzi na wysokość z GPS.
 - Po zabiciu aplikacji nagrywanie wraca samo tylko po przerwie do 10 minut; po dłuższej aplikacja pyta.
 - Zjazdy z Overland pojawiają się na bieżąco, a pozycja na żywo działa także przy zablokowanym telefonie (osobna zgoda, tylko do 8 km od ośrodka).
