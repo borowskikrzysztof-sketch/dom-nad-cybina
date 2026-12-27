@@ -8,13 +8,19 @@ os.makedirs(OUT, exist_ok=True)
 plain = lambda t: re.sub(r'[^\n]*\r', '', t)
 def run(*a, check=True, timeout=240):
     r = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
-    if check and r.returncode: raise RuntimeError(' '.join(a)[:120] + ': ' + plain(r.stdout + r.stderr)[-2500:])
+    if check and r.returncode: raise RuntimeError(' '.join(a)[:120] + ': ' + plain(r.stdout + r.stderr)[-6000:])
     return r.stdout
 sim = lambda *a, **k: run('xcrun', 'simctl', *a, **k)
 def say(t): notes.append(t); print('✓', t, flush=True)
 def flow(name, *steps):
     f = tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False); f.write(f'appId: {PKG}\n---\n' + '\n'.join('- ' + s for s in steps) + '\n'); f.close()
-    try: run('maestro', 'test', f.name, timeout=400)
+    try:
+        for k in range(3):
+            try: run('maestro', 'test', f.name, timeout=900); break
+            except RuntimeError as e:
+                # sterownik Maestro nie wstał: żaden krok jeszcze się nie wykonał, więc powtórka niczego nie ukrywa
+                if 'IOSDriverTimeoutException' not in str(e) or k == 2: raise
+                print(f'sterownik Maestro nie wstał na czas (próba {k + 1})', flush=True)
     finally: sim('io', 'booted', 'screenshot', f'{OUT}/{name}.png', check=False)
 see = lambda t: f'extendedWaitUntil: {{visible: ".*{t}.*", timeout: 60000}}'
 tap = lambda t: f'tapOn: "{t}"'
