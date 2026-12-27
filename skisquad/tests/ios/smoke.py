@@ -37,7 +37,8 @@ def main(app):
     # zrzut tuż po dotknięciu: komunikat o błędzie znika po kilku sekundach
     flow('04a-po-dotknieciu', 'tapOn: {text: "^Rozpocznij jazdę$", retryTapIfNoChange: true, waitToSettleTimeoutMs: 3000}')
     flow('04-jazda', see('Zakończ'), 'assertNotVisible: "Symulator GPS"')
-    sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
+    # przykładowa jazda demo „dziś 8:36” leży przed południem w przyszłości – to nie jest nagranie z tego testu
+    sid = db("select id from sessions where id not like 'demo-h%' and started_at>? order by started_at desc limit 1", began - 5000)[0][0]
     flow('05-w-tle', 'pressKey: home'); time.sleep(3)
     t0 = int(time.time() * 1000); sim('location', 'booted', 'start', '--speed=10', '--interval=1', *[f'{p[1]},{p[2]}' for p in way]); time.sleep(60)
     t1 = int(time.time() * 1000); ts = [r[0] for r in db('select t from points where session_id=? and t between ? and ? order by t', sid, t0, t1)]

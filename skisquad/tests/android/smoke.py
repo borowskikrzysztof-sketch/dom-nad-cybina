@@ -87,7 +87,8 @@ def main(apk):
     assert 'isForeground=true' in svc, 'brak usługi pierwszoplanowej: ' + svc[:400]
     say('nagrywanie działa jako usługa pierwszoplanowa')
     drive([[i, *pts[0][1:]] for i in range(5)])
-    sid = db('select id from sessions where started_at>? order by started_at desc limit 1', began - 5000)[0][0]
+    # przykładowa jazda demo „dziś 8:36” leży przed południem w przyszłości – to nie jest nagranie z tego testu
+    sid = db("select id from sessions where id not like 'demo-h%' and started_at>? order by started_at desc limit 1", began - 5000)[0][0]
 
     sh('dumpsys battery unplug'); sh('input keyevent KEYCODE_HOME'); sh('input keyevent KEYCODE_SLEEP'); time.sleep(3)
     assert 'mWakefulness=Awake' not in sh('dumpsys power'), 'ekran się nie wygasił'
