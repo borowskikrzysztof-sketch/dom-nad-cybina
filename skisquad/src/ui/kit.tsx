@@ -43,16 +43,16 @@ export function RoundButton({ icon, onPress, label, size = 48, active }: { icon:
   const t = useTheme(); return <Press onPress={onPress} accessibilityLabel={label} style={{ width: size, height: size }}><View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: active ? t.primary : t.cardSolid, alignItems: 'center', justifyContent: 'center', shadowColor: t.shadow, shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}><Icon name={icon} size={size * 0.44} color={active ? '#fff' : t.text} /></View></Press>;
 }
 export function Stat({ icon, value, unit, label, top, style, size = 26 }: { icon?: IconName; value: string; unit?: string; label?: string; top?: string; style?: StyleProp<ViewStyle>; size?: number }) {
-  const t = useTheme(), k = useWindowDimensions().width < 350 ? 0.82 : 1;
+  const t = useTheme(), k = useWindowDimensions().width < 385 ? 0.86 : 1;
   return <Card style={[{ flex: 1 }, style]} pad={10}><View style={{ alignItems: 'center', justifyContent: 'center', gap: 2, flex: 1, minHeight: 86 }} accessible accessibilityLabel={`${[top, label].filter(Boolean).join(', ')} ${value} ${unit ?? ''}`.trim()}>
     {icon ? <Icon name={icon} size={24} color={t.text} stroke={1.9} /> : null}{top ? <T v="tiny">{top}</T> : null}
     <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: size * k, letterSpacing: -0.8, fontVariant: ['tabular-nums'] }}>{value}{unit && size < 25 ? <T style={{ fontSize: 12.5, fontFamily: F.semi }}> {unit}</T> : null}</T>
-    {unit && size >= 25 ? <T v="small">{unit}</T> : null}{label ? <T v="tiny" numberOfLines={1} adjustsFontSizeToFit style={k < 1 ? { fontSize: 10.5 } : null}>{label}</T> : null}</View></Card>;
+    {unit && size >= 25 ? <T v="small">{unit}</T> : null}{label ? <T v="tiny" numberOfLines={1} adjustsFontSizeToFit style={k < 1 ? { fontSize: 11, letterSpacing: -0.3 } : null}>{label}</T> : null}</View></Card>;
 }
 export function Segmented<K extends string>({ items, value, onChange }: { items: [K, string][]; value: K; onChange: (k: K) => void }) {
   const t = useTheme();
   return <Card pad={3} radius={R.pill}><View style={{ flexDirection: 'row' }} accessibilityRole="tablist">{items.map(([k, l]) => { const on = k === value; return <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { haptic(); onChange(k); }} style={{ flex: 1 }}>
-    <LinearGradient colors={on ? [t.primaryTop, '#0058E6'] : ['transparent', 'transparent']} style={{ minHeight: 42, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><T numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? '#fff' : t.text, fontFamily: on ? F.bold : F.medium, fontSize: 14.5 }}>{l}</T></LinearGradient></Pressable>; })}</View></Card>;
+    <LinearGradient colors={on ? [t.primaryTop, '#0058E6'] : ['transparent', 'transparent']} style={{ minHeight: 42, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}><T numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? '#fff' : t.text, fontFamily: on ? F.bold : F.medium, fontSize: items.some(([, x]) => x.length > 11) ? 13 : 14.5 }}>{l}</T></LinearGradient></Pressable>; })}</View></Card>;
 }
 export function Row({ icon, title, sub, right, onPress, badge, left, danger }: { icon?: IconName; left?: ReactNode; title: string; sub?: string; right?: ReactNode; onPress?: () => void; badge?: string | number; danger?: boolean }) {
   const t = useTheme(), c = danger ? t.red : t.text;
