@@ -35,8 +35,13 @@ def main(app):
     pts = json.load(open(os.path.join(os.path.dirname(__file__), '../android/trasa.json')))
     way = [p for i, p in enumerate(pts) if i % 4 == 0 and p[4] > 2]
     # zrzut tuż po dotknięciu: komunikat o błędzie znika po kilku sekundach
-    flow('04a-po-dotknieciu', 'tapOn: {text: "^Rozpocznij jazdę$", retryTapIfNoChange: true, waitToSettleTimeoutMs: 3000}')
-    flow('04-jazda', see('Zakończ'), 'assertNotVisible: "Symulator GPS"')
+    # symulator gubi czasem dotknięcie; mapa stale się rusza, więc Maestro nie widzi, że nic się nie stało – sprawdzamy skutek
+    for k in range(1, 5):
+        flow(f'04a-po-dotknieciu-{k}', tap('^Rozpocznij jazdę$'))
+        try: flow('04-jazda', 'extendedWaitUntil: {visible: ".*Zakończ.*", timeout: 12000}', 'assertNotVisible: "Symulator GPS"'); break
+        except RuntimeError:
+            if k == 4: raise
+    say(f'jazda rusza (dotknięcie nr {k})')
     # przykładowa jazda demo „dziś 8:36” leży przed południem w przyszłości – to nie jest nagranie z tego testu
     sid = db("select id from sessions where id not like 'demo-h%' and started_at>? order by started_at desc limit 1", began - 5000)[0][0]
     flow('05-w-tle', 'pressKey: home'); time.sleep(3)
