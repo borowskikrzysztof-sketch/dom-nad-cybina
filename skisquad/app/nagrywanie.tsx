@@ -6,7 +6,7 @@ import { trackerImport, trackerLive, trackerOff, trackerOn, trackerPoor, tracker
 import { Button, Card, confirm, Empty, Loading, Row, Screen, T, Title, toast, Toggle } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60_000); return m < 1 ? 'przed chwilą' : m < 60 ? `${m} min temu` : m < 1440 ? `${Math.round(m / 60)} godz. temu` : `${Math.round(m / 1440)} dni temu`; };
-const APK = 'https://github.com/borowskikrzysztof-sketch/skisquad/releases/latest/download/SkiSquad.apk';
+const APK = 'https://borowskikrzysztof-sketch.github.io/skisquad/SkiSquad-Android.zip';
 const onAndroid = Platform.OS === 'web' && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 /** Nagrywanie przy zablokowanym iPhonie w wersji internetowej. */
 export default function Nagrywanie() {
@@ -15,7 +15,7 @@ export default function Nagrywanie() {
   useEffect(() => { load(); const i = setInterval(load, 10_000); return () => clearInterval(i); }, [load]);
   const p = (x: string) => <T key={x} v="small" color={t.soft} style={{ lineHeight: 20 }}>{x}</T>;
   if (!live) return <Screen title="Zablokowany ekran"><Empty icon="lock" title="Potrzebne jest konto" text="W trybie demo nagrywanie w tle nie działa. Zaloguj się na swoje konto." /></Screen>;
-  if (onAndroid) return <Screen title="Zablokowany ekran"><Card><View style={{ gap: 9 }}><T v="h3">Masz Androida? Zainstaluj aplikację</T>{p('Aplikacja SkiSquad na Androida sama nagrywa przy zablokowanym ekranie. Overland nie jest potrzebny. Zaloguj się w niej na to samo konto i naciśnij „Rozpocznij jazdę”.')}<Button icon="download" title="Pobierz SkiSquad na Androida" onPress={() => Linking.openURL(APK)} />{p('Po pobraniu dotknij pliku SkiSquad.apk i zezwól na instalację z tego źródła.')}</View></Card></Screen>;
+  if (onAndroid) return <Screen title="Zablokowany ekran"><Card><View style={{ gap: 9 }}><T v="h3">Masz Androida? Zainstaluj aplikację</T>{p('Aplikacja SkiSquad na Androida sama nagrywa przy zablokowanym ekranie. Overland nie jest potrzebny. Zaloguj się w niej na to samo konto i naciśnij „Rozpocznij jazdę”.')}<Button icon="download" title="Pobierz SkiSquad na Androida" onPress={() => Linking.openURL(APK)} />{p('Po pobraniu otwórz plik ZIP, dotknij w nim pliku z końcówką .apk i zezwól na instalację z tego źródła.')}</View></Card></Screen>;
   if (!st) return <Screen title="Zablokowany ekran">{err ? <Empty icon="offline" title={err} /> : <Loading />}</Screen>;
   return <Screen title="Zablokowany ekran" onRefresh={load}>
     <Card><View style={{ gap: 9 }}><T v="h3">{!st.on ? 'Nagrywaj z telefonem w kieszeni' : st.lastAt ? `Ostatni sygnał: ${ago(st.lastAt)}` : 'Czekam na pierwszy sygnał'}</T>

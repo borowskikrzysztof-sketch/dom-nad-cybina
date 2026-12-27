@@ -16,7 +16,7 @@ const v = createHash('sha256').update(html + list.join()).digest('hex').slice(0,
 writeFileSync(path.join(dir, 'sw.js'), `const C='skisquad-${v}',B='${base}/',L=${JSON.stringify(list)};
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(L)).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('skisquad-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
-addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith(B))return;
+addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith(B)||/\\.(apk|zip)$/.test(u.pathname))return;
 // ekran: najpierw sieć (nowa wersja), bez zasięgu – kopia z telefonu; pliki mają skrót w nazwie, więc najpierw kopia
 if(r.mode==='navigate')e.respondWith(fetch(B,{cache:'no-store'}).then(x=>{if(!x.ok)throw 0;return x}).catch(()=>caches.match(B)));
 else e.respondWith(caches.match(r,{ignoreSearch:true}).then(x=>x||fetch(r)))});

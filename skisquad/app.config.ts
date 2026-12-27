@@ -45,7 +45,7 @@ const config: ExpoConfig = {
     ['expo-image-picker', { photosPermission: 'Wybierz zdjęcie profilowe lub zdjęcie z wyjazdu.', cameraPermission: 'Aparat służy do skanowania kodu QR ekipy i robienia zdjęć.', microphonePermission: false }],
     ['expo-sensors', { motionPermission: 'Barometr poprawia dokładność wysokości i rozpoznawania wyciągów.' }],
     ...(FREE ? [] : [['expo-widgets', { bundleIdentifier: `${BUNDLE}.widgets`, groupIdentifier: `group.${BUNDLE}`, enablePushNotifications: false, frequentUpdates: true, widgets: [] }] as [string, any]]),
-    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
+    ['expo-build-properties', { android: { minSdkVersion: 26, useLegacyPackaging: true } }],
     withoutGwpAsan as any,
   ],
   experiments: { typedRoutes: false, reactCompiler: false, ...(process.env.WEB_BASE ? { baseUrl: process.env.WEB_BASE } : {}) },
