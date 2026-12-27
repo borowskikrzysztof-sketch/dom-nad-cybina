@@ -36,7 +36,8 @@ def main(app):
     say('aplikacja uruchamia się na iOS, tryb demo działa')
     flow('02-ekrany', tab('Mapa'), see('Warstwy mapy'), tab('Ranking'), see('Maksymalna prędkość'), tab('Profil'), see('Historia zjazdów'))
     say('zakładki Mapa, Ranking i Profil otwierają się')
-    flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), 'scrollUntilVisible: {element: "Używaj prawdziwego GPS", direction: DOWN, centerElement: true}', 'tapOn: {text: "Używaj prawdziwego GPS", index: 1}', 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
+    # przełącznik jest w pierwszej karcie ekranu; przewijanie „do środka” potrafiło go minąć
+    flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), see('Używaj prawdziwego GPS'), 'waitForAnimationToEnd: {timeout: 3000}', 'tapOn: {text: "Używaj prawdziwego GPS", index: 1}', 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
     began = int(time.time() * 1000)
     pts = json.load(open(os.path.join(os.path.dirname(__file__), '../android/trasa.json')))
     way = [p for i, p in enumerate(pts) if i % 4 == 0 and p[4] > 2]
