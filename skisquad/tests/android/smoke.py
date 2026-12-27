@@ -108,16 +108,18 @@ def main(apk):
     sh(f'am force-stop {PKG}'); sh('dumpsys battery reset'); sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2)
     sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
     # awaria przy starcie bywa losowa, więc zabicie i powrót powtarzamy, gdy GPS cały czas podaje ruch
-    e = pts[-1]
+    # (równy ruch ok. 4 m/s po płaskim od końca trasy – drgania w miejscu Android wygładza i nie wysyła)
+    e, step = pts[-1], [0]
+    def glide(n): drive([[i, e[1] + (step[0] + i) * 4e-5, e[2], e[3], 4.4] for i in range(n)]); step[0] += n
     for k in range(6):
-        time.sleep(1.5); drive([[i, e[1] + (i % 2) * 4e-5, e[2], e[3], 1.0] for i in range(6)])
+        time.sleep(1.5); glide(6)
         info = sh(f'dumpsys activity exit-info {PKG}'); assert 'CRASH' not in info, f'aplikacja padła przy uruchomieniu nr {k + 1} po zabiciu'
         if k < 5: sh(f'am force-stop {PKG}'); time.sleep(1); sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1')
     find('Wróć do jazdy', 90); shot('05-odzyskiwanie')
     n = db('select count(*) from points where session_id=?', sid)[0][0]; assert n >= before, 'utracono pomiary'
     assert 'isForeground=true' in sh(f'dumpsys activity services {PKG}'), 'po zabiciu procesu usługa GPS nie wróciła'
     # wraca z miejsca, w którym skończył się ślad: kilka metrów w tę i z powrotem
-    e = pts[-1]; drive([[i, e[1] + (i % 2) * 4e-5, e[2], e[3], 1.0] for i in range(12)]); time.sleep(3)
+    glide(12); time.sleep(3)
     more = db('select count(*) from points where session_id=?', sid)[0][0] - n; assert more >= 3, f'po wznowieniu przybyło tylko {more} pomiarów'
     say(f'po zabiciu procesu nagrywanie wraca samo, pomiary zachowane (+{more} nowych)')
     link('jazda'); time.sleep(3); shot('06-jazda')
