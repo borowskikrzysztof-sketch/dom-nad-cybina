@@ -53,7 +53,11 @@ def main(app):
 err = None
 try: main(sys.argv[1])
 except Exception as e:
-    err = f'{type(e).__name__}: {e}'; print('HIERARCHIA', re.sub(r'\s+', ' ', run('maestro', 'hierarchy', check=False))[:14000])
+    err = f'{type(e).__name__}: {e}'
+    print('DZIENNIK', sim('spawn', 'booted', 'log', 'show', '--info', '--last', '6m', '--style', 'compact', '--predicate', 'process == "SkiSquad" AND (eventMessage CONTAINS "[gps]" OR subsystem == "com.apple.locationd.Core" OR messageType >= 16)', check=False)[-7000:], flush=True)
+    try: print('PUNKTY', db('select count(*), min(t), max(t) from points where t>?', int(time.time() * 1000) - 1800000), 'teraz', int(time.time() * 1000), flush=True)
+    except Exception as x: print('PUNKTY', x)
+    print('HIERARCHIA', re.sub(r'\s+', ' ', run('maestro', 'hierarchy', check=False))[:14000])
     # rozróżnia błąd testu od martwego paska zakładek
     try: flow('98-dotyk-w-zakladke', 'tapOn: {point: "30%,91%"}', 'waitForAnimationToEnd: {timeout: 4000}')
     except Exception as x: err += f'\nDOTYK: {x}'[:300]

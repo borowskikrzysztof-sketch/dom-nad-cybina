@@ -9,6 +9,7 @@
 | Ten sam przepływ na serwerze ekipy w chmurze Supabase, z Realtime i Storage (konta testowe są usuwane) | `npm run test:cloud` | 14/14 |
 | Cała aplikacja w przeglądarce (demo) | `npm run test:e2e` | 13/13 |
 | Typy TypeScript, pakiety JS iOS/Android/web, `expo prebuild` | – | bez błędów |
+| Aplikacja na symulatorze iPhone'a: ekrany, GPS w tle, zabicie procesu | `tests/ios/smoke.py` (GitHub Actions) | w tle: raz 61 pomiarów w 60 s, raz 0 (przyczyna badana); aktualny wynik w zakładce Actions |
 | Prawdziwy APK na emulatorze Androida 14: ekrany, GPS przy wygaszonym ekranie, zabicie procesu | `tests/android/smoke.py` (GitHub Actions) | GPS przy wygaszonym ekranie: w jednym przebiegu 42 pomiary w 54 s ruchu, w innym 0 (przyczyna badana; zapis nie czeka już na powiadomienia i sieć); aktualny – wynik w zakładce Actions |
 
 Co obejmują m.in.: błąd dystansu (< 10% przy zwykłym szumie, < 17% z zanikami sygnału), odrzucanie skoków prędkości, samochód i chodzenie poza statystykami, odzyskanie sesji po zabiciu procesu, ponowna wysyłka bez duplikatów, rejestracja z kodem, reset hasła, przełączanie kont, brak dostępu obcych do pozycji, usunięcie konta.
