@@ -42,9 +42,9 @@ if (Platform.OS !== 'web') TaskManager.defineTask<{ locations: Location.Location
   await boot(); if (!engine) { if (AppState.currentState === 'active' && (await abandoned())) return; await attach(); } if (!engine) return;
   await ingest(data.locations.map(toPoint)); await extras();
 });
-let chain: Promise<void> = Promise.resolve(), aside: Promise<void> | null = null, asideAt = 0, got = 0, saved = 0, lastLog = 0;
+let chain: Promise<void> = Promise.resolve(), aside: Promise<void> | null = null, asideAt = 0, got = 0, saved = 0, lastLog = 0, lastRx = 0;
 /** Zapis pomiarów ma własną kolejkę: nic poza bazą nie może jej zatrzymać. Błąd zapisu nie przerywa nagrywania, ale zostawia ślad w dzienniku. */
-const ingest = (p: GpsPoint[]) => { got += p.length; return (chain = chain.then(() => handle(p)).catch((e) => console.warn('[gps] zapis nieudany:', String(e?.message ?? e)))); };
+const ingest = (p: GpsPoint[]) => { got += p.length; lastRx = Date.now(); return (chain = chain.then(() => handle(p)).catch((e) => console.warn('[gps] zapis nieudany:', String(e?.message ?? e)))); };
 /** Dodatki (pozycja dla ekipy, powiadomienie, bateria) idą obok; zawieszony dodatek po 20 s przestaje blokować następne. */
 const extras = () => aside ?? Promise.resolve();
 function runExtras(p: GpsPoint | undefined, now: number) {
@@ -106,6 +106,16 @@ async function startSource(resortId: string | null) {
   await Location.startLocationUpdatesAsync(TASK, options());
   await startBaro();
 }
+/**
+ * Ponawia zamówienie pozycji trwającej jazdy. Po zabiciu procesu Android potrafi usunąć zamówienie już po starcie nowego,
+ * a system dalej zgłasza „nagrywanie trwa” – bez odnowienia pomiary nie wracają. Tylko na ekranie: w tle usługi nie wolno uruchomić.
+ */
+async function renewSource() {
+  if (Platform.OS === 'web' || isSim() || !engine || get().status !== 'recording' || AppState.currentState !== 'active') return;
+  if (!(await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)) || get().status !== 'recording') return;
+  lastRx = Date.now(); await Location.startLocationUpdatesAsync(TASK, options()).catch((e) => console.warn('[gps] odnowienie nieudane:', String(e?.message ?? e)));
+}
+if (Platform.OS !== 'web') AppState.addEventListener('change', (s) => { if (s === 'active' && Date.now() - lastRx > 30_000) renewSource().catch(() => {}); });
 async function startBaro() {
   if (Platform.OS === 'web' || !useApp.getState().settings.barometer || baroSub || !(await Barometer.isAvailableAsync().catch(() => false)) || baroSub) return;
   Barometer.setUpdateInterval(1000); baroSub = Barometer.addListener((m) => { baro = { t: Date.now(), alt: pressureToAltitude(m.pressure) }; });
@@ -154,10 +164,10 @@ async function abandoned() {
 }
 /** Start aplikacji: usługa nadal działa → podłącz się; nie działa → zaproponuj odzyskanie. */
 export async function restore() {
-  if (engine) return; const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
+  if (engine) return renewSource(); const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
   const { backend } = useApp.getState(); if (backend && a.scope !== (backend.mode === 'demo' ? 'demo' : backend.userId)) return;
   const s = await (await openStore(a.scope)).session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
-  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) { if (!(await abandoned())) return attach(); if (engine) return; await stopSource(); }
+  if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) { if (!(await abandoned())) { await attach(); return renewSource(); } if (engine) return; await stopSource(); }
   set({ recoverable: s });
 }
 export async function recover(resume: boolean) {

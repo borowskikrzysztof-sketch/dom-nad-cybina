@@ -5,6 +5,7 @@
 - Import pliku GPX.
 - Zmiana hasła w Ustawieniach.
 - Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
+- Po zabiciu procesu i ponownym otwarciu aplikacja odnawia zamówienie GPS, więc pomiary nie przestają przychodzić.
 - Zacięty barometr w telefonie nie kasuje już zjazdów: aplikacja przechodzi na wysokość z GPS.
 - Po zabiciu aplikacji nagrywanie wraca samo tylko po przerwie do 10 minut; po dłuższej aplikacja pyta.
 - Zjazdy z Overland pojawiają się na bieżąco, a pozycja na żywo działa także przy zablokowanym telefonie (osobna zgoda, tylko do 8 km od ośrodka).
