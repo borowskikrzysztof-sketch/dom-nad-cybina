@@ -5,6 +5,7 @@
 - Import pliku GPX.
 - Zmiana hasła w Ustawieniach.
 - Zjazdy z Overland mają własną część na ekranach Start i Jazda: wczytują się same co minutę, a guzik wczytuje cały dzień od razu.
+- Ostrzeżenie, gdy Overland przestał wysyłać pomiary.
 - Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
