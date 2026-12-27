@@ -128,6 +128,7 @@ def main(apk):
     shot('07-po-zakonczeniu'); assert s['status'] == 'finished', 'jazda nie została zakończona'
     runs = [json.loads(r[0]) for r in db('select json from runs where session_id=?', sid)]
     say(f"zapisane zjazdy: {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, maks. ' + str(round(r['maxSpeed'] * 3.6, 1)) + ' km/h' for r in runs)}")
+    if len(runs) != 1: print('POMIARY', json.dumps(db('select t,lat,lon,alt,acc,spd,baro from points where session_id=? order by t', sid)), flush=True)
     assert len(runs) == 1, 'zła liczba zjazdów'
     link('ustawienia'); find('Laboratorium GPS'); alive()
 

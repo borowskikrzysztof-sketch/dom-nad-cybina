@@ -99,12 +99,16 @@ function options(): Location.LocationTaskOptions {
 export const isSim = () => { const { backend, settings } = useApp.getState(); return backend?.mode === 'demo' && (Platform.OS === 'web' || !settings.demoRealGps); };
 let web: { stop(): void } | null = null;
 async function startSource(resortId: string | null) {
-  const st = useApp.getState(), useSim = isSim();
+  const useSim = isSim();
   set({ simulated: useSim });
   if (useSim) return startSim(resortId);
   if (Platform.OS === 'web') { web?.stop(); web = watchWeb((p) => ingest([p])); return; }
   await Location.startLocationUpdatesAsync(TASK, options());
-  if (st.settings.barometer && !baroSub && (await Barometer.isAvailableAsync().catch(() => false))) { Barometer.setUpdateInterval(1000); baroSub = Barometer.addListener((m) => { baro = { t: Date.now(), alt: pressureToAltitude(m.pressure) }; }); }
+  await startBaro();
+}
+async function startBaro() {
+  if (Platform.OS === 'web' || !useApp.getState().settings.barometer || baroSub || !(await Barometer.isAvailableAsync().catch(() => false)) || baroSub) return;
+  Barometer.setUpdateInterval(1000); baroSub = Barometer.addListener((m) => { baro = { t: Date.now(), alt: pressureToAltitude(m.pressure) }; });
 }
 async function stopSource() {
   web?.stop(); web = null; if (sim) { clearInterval(sim); sim = null; } baroSub?.remove(); baroSub = null; baro = null;
@@ -140,6 +144,7 @@ async function doAttach() {
   if (engine) return; const a = await (await openStore('device')).get<Active>('active-ride'); if (!a) return;
   const st = await openStore(a.scope), s = await st.session(a.sessionId); if (!s || s.status === 'finished') { await setActive(null); return; }
   scope = a.scope; store = st; engine = await build(s, st); set({ session: s, status: s.status === 'paused' ? 'paused' : 'recording' }); publish();
+  if (s.status === 'recording' && !isSim()) startBaro().catch(() => {}); // po zabiciu procesu czujnik trzeba włączyć od nowa
 }
 /** Długa przerwa po zabiciu procesu: system potrafi sam przywrócić GPS, ale nagrywania po godzinach nie wznawiamy bez pytania. */
 async function abandoned() {

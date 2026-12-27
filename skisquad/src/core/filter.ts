@@ -83,9 +83,10 @@ export function verifiedMaxSpeed(p: readonly GpsPoint[]): number {
 /** Wygładzona wysokość: barometr (skalibrowany do GPS) lub mediana+średnia z GPS. */
 export function smoothAltitude(p: readonly GpsPoint[], halfS = 6): (number | null)[] {
   const baro = p.filter((q) => q.baro != null && q.alt != null);
-  const useBaro = baro.length > p.length * 0.7;
-  let offset = 0;
-  if (useBaro) { const d = baro.map((q) => q.alt! - q.baro!).sort((a, b) => a - b); offset = d[d.length >> 1]; }
+  const d = baro.map((q) => q.alt! - q.baro!).sort((a, b) => a - b), offset = d[d.length >> 1] ?? 0;
+  // sprawny barometr idzie za GPS (różnica niemal stała, poza dryfem pogody); zacięty nie widzi zjazdów, więc go pomijamy
+  const spread = (s: number[]) => s[Math.floor((s.length - 1) * 0.9)] - s[Math.floor((s.length - 1) * 0.1)];
+  const useBaro = baro.length > p.length * 0.7 && spread(d) < Math.max(25, 0.5 * spread(baro.map((q) => q.alt!).sort((a, b) => a - b)));
   const raw = p.map((q) => (useBaro && q.baro != null ? q.baro + offset : q.alt));
   const half = (useBaro ? 2 : halfS) * 1000;
   let lo = 0, hi = 0;
