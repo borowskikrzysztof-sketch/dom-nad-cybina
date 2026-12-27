@@ -4,6 +4,7 @@
 - Nagrywanie przy zablokowanym iPhonie w wersji internetowej przez darmową aplikację Overland: ślad trafia na serwer ekipy, a SkiSquad zamienia go w zjazdy.
 - Import pliku GPX.
 - Zmiana hasła w Ustawieniach.
+- Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
 - Po zabiciu procesu i ponownym otwarciu aplikacja odnawia zamówienie GPS, więc pomiary nie przestają przychodzić.
 - Zacięty barometr w telefonie nie kasuje już zjazdów: aplikacja przechodzi na wysokość z GPS.

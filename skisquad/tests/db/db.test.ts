@@ -7,7 +7,7 @@ import { filterPoints } from '../../src/core/filter';
 import { GpsSimulator, simulateDay } from '../../src/core/simulator';
 import { thinForUpload } from '../../src/core/stats';
 import type { GpsPoint } from '../../src/core/types';
-import { bialka, road } from '../core/helpers';
+import { degrade, bialka, road } from '../core/helpers';
 
 const url = process.env.TEST_DATABASE_URL;
 const root = new URL('../../supabase/migrations/', import.meta.url);
@@ -58,6 +58,16 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     for (const u of [P, M]) await as(u, (q) => q('insert into trip_members(trip_id,user_id) values ($1,$2)', [trip, u]));
   });
   afterAll(async () => { await pool?.end(); await admin?.end(); });
+
+  it('ślad zgrubny: serwer uznaje zjazdy po spadku wysokości i liczy to samo co aplikacja', async () => {
+    const u = await user('Zgrubny'), p = degrade(simulateDay(bialka, DAY - 40 * 86400_000, 5, { seed: 7, skill: 0.5 }).points, 7), { res, a } = await sync(u, p);
+    const by = [...a.runs].sort((x, y) => x.start - y.start); expect(res.length).toBe(by.length); expect(res.length).toBeGreaterThanOrEqual(4);
+    expect(res.some((r) => r.flags.includes('approx'))).toBe(true);
+    res.forEach((r, i) => { expect(r.verified, `${r.flags}`).toBe(true); expect(Math.abs(r.distance_m - by[i].distance)).toBeLessThan(25); expect(Math.abs(r.max_speed_ms - by[i].maxSpeed)).toBeLessThan(0.5); });
+    // telefon leżący w miejscu nadal nie dostanie zjazdu
+    const still = p.slice(0, 200).map((q, i) => ({ ...q, t: DAY - 35 * 86400_000 + i * 7000, lat: 49.3897, lon: 20.0982, alt: 705 + (i % 5), acc: 120, spd: null }));
+    const bad = await sync(u, still, { runs: [{ start: still[10].t, end: still[40].t }] }); expect(bad.res[0].verified).toBe(false);
+  });
 
   it('konto tworzy profil z imieniem', async () => expect((await as(K, (q) => q('select display_name from profiles where id=$1', [K])))[0].display_name).toBe('Krzysztof'));
 

@@ -1,6 +1,7 @@
 import { applyOverrides, classify, type MapContext } from './classify';
-import { GpsFilter } from './filter';
-import { runStats, sessionTotals } from './stats';
+import { coarseStats, isCoarse, mergeCoarse } from './coarse';
+import { GpsFilter, MAX_ACC } from './filter';
+import { runStats, sessionTotals, slice } from './stats';
 import type { Activity, GpsPoint, Override, RunStats, Segment, SessionTotals } from './types';
 
 export type LiveState = {
@@ -79,7 +80,14 @@ export class TrackEngine {
 }
 
 export function analyze(points: readonly GpsPoint[], ctx: MapContext, overrides: readonly Override[] = [], pausedMs = 0) {
-  const segments = applyOverrides(classify(points, ctx), overrides);
-  const runs = segments.filter((s) => s.type === 'run').map((s) => ({ ...runStats(points, s.start, s.end), manual: !!s.manual }));
+  // ślad z zewnątrz (Overland, GPX) nie przeszedł przez filtr na żywo: pozycje z Wi-Fi i nadajników udawałyby ruch
+  const coarse = isCoarse(points), good = coarse ? points.filter((p) => p.acc <= MAX_ACC) : points, fine = classify(good, ctx);
+  const segments = applyOverrides(coarse ? mergeCoarse(fine, points) : fine, overrides);
+  const runs = segments.filter((s) => s.type === 'run').map((s) => {
+    const r = runStats(good, s.start, s.end), all = coarse ? slice(points, s.start, s.end) : [];
+    if (!all.length) return { ...r, manual: !!s.manual };
+    const h = runStats(all.map((q) => (q.alt ? q : { ...q, alt: null })), s.start, s.end);
+    return { ...coarseStats(all, r), altStart: r.altStart ?? h.altStart, altEnd: r.altEnd ?? h.altEnd, manual: !!s.manual };
+  });
   return { segments, runs, totals: sessionTotals(segments, runs, pausedMs) };
 }
