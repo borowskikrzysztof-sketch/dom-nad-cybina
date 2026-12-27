@@ -159,6 +159,9 @@ if __name__ == '__main__':
         err += f'\nprocesy: {system0} -> {now}' + diag('GPS', 'shell', f'dumpsys activity services {PKG} | grep -E "isForeground|startRequested|crashCount" | head; dumpsys location | grep -E "{PKG}|last location|ProviderRequest" | head -20')
         print('DZIENNIK\n' + adb('logcat', '-d', '-v', 'time', '-s', 'ReactNativeJS:V', 'TaskService:V', 'TaskManagerUtils:V', 'LocationTaskConsumer:V', 'LocationTaskService:V', 'ReactNative:W', check=False, timeout=25)[-5000:]
               + '\nZADANIA\n' + sh(f'dumpsys jobscheduler {PKG} | grep -vE "^\\s*$" | head -90; am get-standby-bucket {PKG}', check=False)[-7000:], flush=True)
+        # dlaczego padł cały system: strażnik (Watchdog), wyjątek czy sygnał – i czy wskazuje na naszą aplikację
+        if crashed: print('PADŁ SYSTEM\n' + sh('for t in system_server_watchdog system_server_crash system_server_native_crash SYSTEM_TOMBSTONE; do echo "== $t"; dumpsys dropbox --print $t | head -c 6000; done; '
+              'logcat -d -b main,system,crash -v time | grep -E "Watchdog|WATCHDOG|FATAL EXCEPTION IN SYSTEM|Fatal signal|system_server|surfaceflinger|lowmemorykiller" | tail -60', check=False)[-24000:], flush=True)
         crash = adb('logcat', '-b', 'crash', '-d', '-v', 'raw', check=False, timeout=25)
         print('ŚLAD AWARII\n' + crash[-14000:], flush=True); err += '\n--- AWARIA\n' + crash[:1800]
         err += diag('APLIKACJA', 'shell', f'pidof {PKG}; dumpsys activity exit-info {PKG} | head -25; dumpsys activity activities | grep -m3 Resumed') + diag('TOP', 'shell', 'top -b -n 1 -m 8; cat /proc/meminfo | head -3') + diag('LOGCAT', 'logcat', '-d', '-t', '4000', '-v', 'brief', 'AndroidRuntime:E', 'ReactNativeJS:W', 'ExpoModulesCore:E', 'ActivityManager:E', 'DEBUG:F', 'libc:F', '*:S')
