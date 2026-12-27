@@ -40,16 +40,24 @@ const toPoint = (l: Location.LocationObject): GpsPoint => ({ t: Math.round(l.tim
 if (Platform.OS !== 'web') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
   await boot(); if (!engine) { if (AppState.currentState === 'active' && (await abandoned())) return; await attach(); } if (!engine) return;
-  await ingest(data.locations.map(toPoint));
+  await ingest(data.locations.map(toPoint)); await extras();
 });
-let chain: Promise<void> = Promise.resolve();
-const ingest = (p: GpsPoint[]) => (chain = chain.then(() => handle(p)).catch(() => {}));
+let chain: Promise<void> = Promise.resolve(), aside: Promise<void> | null = null, asideAt = 0, got = 0, saved = 0, lastLog = 0;
+/** Zapis pomiarów ma własną kolejkę: nic poza bazą nie może jej zatrzymać. Błąd zapisu nie przerywa nagrywania, ale zostawia ślad w dzienniku. */
+const ingest = (p: GpsPoint[]) => { got += p.length; return (chain = chain.then(() => handle(p)).catch((e) => console.warn('[gps] zapis nieudany:', String(e?.message ?? e)))); };
+/** Dodatki (pozycja dla ekipy, powiadomienie, bateria) idą obok; zawieszony dodatek po 20 s przestaje blokować następne. */
+const extras = () => aside ?? Promise.resolve();
+function runExtras(p: GpsPoint | undefined, now: number) {
+  if (aside && now - asideAt < 20_000) return; asideAt = now;
+  const mine: Promise<void> = Promise.all([share(p, now), presence(now), checkBattery(now)]).then(() => {}, () => {}).finally(() => { if (aside === mine) aside = null; }); aside = mine;
+}
 async function handle(batch: GpsPoint[]) {
   const s = get().session; if (!engine || !store || !s || get().status !== 'recording') return;
-  const ok = engine.add(batch); await store.addPoints(s.id, ok);
+  const ok = engine.add(batch); await store.addPoints(s.id, ok); saved += ok.length;
   const now = Date.now(), fg = AppState.currentState !== 'background';
   if (fg && now - lastUi > 400) { lastUi = now; publish(); }
-  await Promise.all([share(ok[ok.length - 1], now), presence(now), checkBattery(now)]);
+  if (Platform.OS !== 'web' && now - lastLog > 20_000) { lastLog = now; console.info(`[gps] odebrane ${got}, zapisane ${saved}`); } // tylko liczby, bez pozycji
+  runExtras(ok[ok.length - 1], now);
 }
 function publish() { const s = get().session; if (!engine || !s) return; engine.pausedMs = pausedMs(s); set({ live: engine.live() }); }
 
@@ -187,7 +195,7 @@ function reset() { engine = null; set({ status: 'idle', session: null, live: nul
 export async function finish(): Promise<string | null> {
   const s = get().session; if (!s || !engine || !store) return null; set({ busy: true });
   try {
-    await stopSource(); await chain;
+    await stopSource(); await chain; await Promise.race([extras(), new Promise((r) => setTimeout(r, 3000))]); // spóźnione powiadomienie nie może wrócić po zakończeniu
     const e = engine, last = e.points[e.points.length - 1]?.t ?? Date.now(), endedAt = scope === 'demo' ? Math.max(last, s.startedAt + 1000) : Math.max(last, Math.min(Date.now(), last + 600_000));
     if (e.points.length < 5) { await store.deleteSession(s.id); await setActive(null); await hidePresence(); reset(); bump(); return null; }
     const done: Session = { ...s, status: 'finished', endedAt, pauses: s.pauses.map(([a, b]) => [a, b ?? endedAt]) };

@@ -59,7 +59,16 @@ jobs:
           path: skisquad/android/app/build/outputs/apk/release
       - uses: actions/upload-artifact@v4
         with: { name: SkiSquad-apk, path: skisquad/android/app/build/outputs/apk/release/*.apk, retention-days: 14 }
-      # Ten sam plik APK uruchamiamy na emulatorze (Android 14).
+  emulator:
+    # Ten sam plik APK na emulatorze (Android 14). Trzy niezależne próby: awarie bywają losowe, więc zielone muszą być wszystkie.
+    needs: apk
+    strategy: { fail-fast: false, matrix: { proba: [1, 2, 3] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: SkiSquad-apk, path: skisquad/android/app/build/outputs/apk/release }
       - name: Emulator
         run: |
           export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
@@ -84,7 +93,7 @@ jobs:
         run: bash tests/android/images.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: zrzuty-z-emulatora, path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
+        with: { name: "zrzuty-z-emulatora-${{ matrix.proba }}", path: skisquad/shots, if-no-files-found: ignore, retention-days: 14 }
   iphone:
     # Bez konta Apple Developer: niepodpisany IPA, który podpisuje się darmowym Apple ID (AltStore/Sideloadly).
     # Darmowe Maki ARM bywają zajęte, więc plik IPA powstaje równolegle także na Intelu.
