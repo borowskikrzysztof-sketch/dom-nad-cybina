@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import { chunks } from '../core/chunks';
 import { isCoarse } from '../core/coarse';
 import type { GpsPoint } from '../core/types';
@@ -22,7 +23,21 @@ const IDLE = 20 * 60_000, GAP = 30 * 60_000, LAST = 'tracker:last', POOR = 'trac
 export const trackerPoor = async () => !!(await useApp.getState().store?.get<boolean>(POOR));
 let busy: Promise<{ runs: number; sessions: number }> | null = null;
 /** Pobiera ślad z serwera. Jazda rośnie na bieżąco: kolejne partie trafiają do tej samej sesji. `now` dodaje też bardzo krótki ślad. */
-export const trackerImport = (now = false) => (busy ??= run(now).finally(() => { busy = null; }));
+export async function trackerImport(now = false): Promise<{ runs: number; sessions: number }> {
+  if (busy) { const r = await busy.catch(() => ({ runs: 0, sessions: 0 })); if (!now) return r; const x = await trackerImport(true); return { runs: r.runs + x.runs, sessions: r.sessions + x.sessions }; } // guzik nie może się oprzeć na ostrożniejszym, automatycznym wczytaniu
+  busy = run(now); try { return await busy; } finally { busy = null; }
+}
+/** Stan wczytywania dla ekranów Start i Jazda. */
+export const useTracker = create<{ st: TrackerStatus | null; at: number | null; busy: boolean; err: string }>(() => ({ st: null, at: null, busy: false, err: '' }));
+/** Automatyczne (co minutę i po powrocie do aplikacji) albo ręczne wczytanie wszystkiego, co przysłał Overland. */
+export async function trackerRefresh(now = false) {
+  if (now) useTracker.setState({ busy: true });
+  try {
+    let st = await trackerStatus(); useTracker.setState({ st }); const none = { runs: 0, sessions: 0 }; if (!st.on && !st.waiting) return none;
+    const r = now || st.waiting ? await trackerImport(now) : none; if (st.waiting) st = await trackerStatus();
+    useTracker.setState({ st, at: Date.now(), err: '' }); return r;
+  } catch (e: any) { useTracker.setState({ err: `Nie udało się wczytać: ${e.message}` }); throw e; } finally { if (now) useTracker.setState({ busy: false }); }
+}
 async function run(now: boolean) {
   const { store, backend } = useApp.getState(); let runs = 0, sessions = 0; if (!store || backend?.mode !== 'live') return { runs, sessions };
   await reanalyzeCoarse(); const all: GpsPoint[] = [];

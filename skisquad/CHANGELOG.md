@@ -4,6 +4,8 @@
 - Nagrywanie przy zablokowanym iPhonie w wersji internetowej przez darmową aplikację Overland: ślad trafia na serwer ekipy, a SkiSquad zamienia go w zjazdy.
 - Import pliku GPX.
 - Zmiana hasła w Ustawieniach.
+- Zjazdy z Overland mają własną część na ekranach Start i Jazda: wczytują się same co minutę, a guzik wczytuje cały dzień od razu.
+- Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
 - Po zabiciu procesu i ponownym otwarciu aplikacja odnawia zamówienie GPS, więc pomiary nie przestają przychodzić.

@@ -245,13 +245,13 @@ export async function importPoints(p: GpsPoint[], fallback: string | null): Prom
   const s: Session = { id: newId(), resortId: rs?.id ?? fallback, tripId: backend.mode === 'live' ? trip?.id ?? null : null, startedAt: a, endedAt: b, status: 'finished', pauses: [], totals: null, overrides: [], synced: false };
   await st.saveSession(s); await st.addPoints(s.id, p); await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
 }
-/** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */
 /** Jednorazowo przelicza zapisane wcześniej jazdy ze śladem zgrubnym (stary algorytm liczył skoki pozycji jako zjazdy). Ręcznych poprawek nie rusza. */
 export async function reanalyzeCoarse(): Promise<number> {
   const { store: st, backend } = useApp.getState(), KEY = 'coarse:v1'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
   for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p)) { await persist(s, st, p); n++; } }
   await st.set(KEY, true); if (n) { bump(); sync().catch(() => {}); } return n;
 }
+/** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */
 export async function extendSession(id: string, p: GpsPoint[]): Promise<number> {
   const st = useApp.getState().store!, s = (await st.session(id))!, had = (await st.runs()).filter((x) => x.sessionId === id).length;
   await st.addPoints(id, p); await persist({ ...s, endedAt: Math.max(s.endedAt ?? 0, p[p.length - 1].t) }, st, await st.points(id));

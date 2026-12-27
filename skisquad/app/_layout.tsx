@@ -17,7 +17,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/services/push';
 import { boot, sync, useApp } from '@/state/app';
-import { trackerImport } from '@/services/tracker';
+import { trackerRefresh } from '@/services/tracker';
 import { restore } from '@/tracking/recorder';
 import { RecoverSheet } from '@/ui/RecoverSheet';
 import { toast, ToastHost } from '@/ui/kit';
@@ -33,8 +33,8 @@ export default function Root() {
   useEffect(() => { if (phase === 'ready') restore().catch(() => {}); }, [phase]);
   useEffect(() => {
     // ślad nagrany w tle przez Overland: dołączamy po otwarciu i po powrocie do strony
-    if (Platform.OS !== 'web' || phase !== 'ready') return; const f = () => { if (document.visibilityState === 'visible') trackerImport().then((r) => { if (r.runs) toast(`Dodano zjazdy: ${r.runs}`); }).catch(() => {}); };
-    f(); const i = setInterval(f, 120_000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f); };
+    if (Platform.OS !== 'web' || phase !== 'ready') return; const f = () => { if (document.visibilityState === 'visible') trackerRefresh().then((r) => { if (r.runs) toast(`Dodano zjazdy: ${r.runs}`); }).catch(() => {}); };
+    f(); const i = setInterval(f, 60_000); document.addEventListener('visibilitychange', f); addEventListener('online', f); return () => { clearInterval(i); removeEventListener('online', f); document.removeEventListener('visibilitychange', f); };
   }, [phase]);
   useEffect(() => {
     // synchronizacja: po powrocie sieci, po powrocie do aplikacji i co minutę na pierwszym planie

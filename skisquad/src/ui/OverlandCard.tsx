@@ -1,0 +1,26 @@
+import { router } from 'expo-router';
+import { Platform, View } from 'react-native';
+import { runsWord, time } from '../core/format';
+import { trackerRefresh, useTracker } from '../services/tracker';
+import { useApp } from '../state/app';
+import { useRide } from '../tracking/recorder';
+import { useNow, useToday } from './hooks';
+import { Icon } from './icons';
+import { Button, Card, Press, T, toast } from './kit';
+import { useTheme } from './theme';
+/** Zjazdy z Overland: osobna droga niż „Rozpocznij jazdę”. Wczytują się same, a guzik robi to od razu. Tylko wersja internetowa. */
+export function OverlandCard() {
+  const t = useTheme(), live = useApp((s) => s.backend?.mode === 'live'), idle = useRide((s) => s.status === 'idle'), { st, at, busy, err } = useTracker(), day = useToday(), now = useNow(30_000);
+  if (Platform.OS !== 'web' || !live || !idle || !st) return null;
+  if (!st.on) return <Button kind="glass" icon="lock" title="Nagrywaj po zablokowaniu" onPress={() => router.push('/nagrywanie')} />;
+  const load = async () => {
+    try { const r = await trackerRefresh(true), n = await todayRuns(); toast(r.runs ? `Dodano zjazdy: ${r.runs}. Dzisiaj razem: ${n}` : n ? `Wszystko wczytane. Dzisiaj razem: ${n}` : 'Overland nie przysłał dziś żadnego zjazdu'); }
+    catch (e: any) { toast(e.message, 'error'); }
+  };
+  const fresh = st.lastAt && now - st.lastAt < 86400_000, sig = st.lastAt ? `Ostatni sygnał z telefonu: ${fresh ? time(st.lastAt) : 'ponad dobę temu'}` : 'Czekam na pierwszy sygnał z telefonu';
+  return <Card pad={13}><View style={{ gap: 9 }}>
+    <Press onPress={() => router.push('/nagrywanie')} accessibilityLabel="Ustawienia Overland"><View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><Icon name="lock" color={t.text} size={20} /><T v="h3" style={{ flex: 1 }}>Zjazdy z Overland</T><T v="small" color={t.soft}>dziś {day.runs} {runsWord(day.runs)}</T><Icon name="right" color={t.soft} size={19} /></View></Press>
+    <T v="small" color={err ? t.amber : t.soft} style={{ lineHeight: 19 }}>{err || `Wczytują się same, gdy SkiSquad jest otwarty${at ? ` (ostatnio ${time(at)})` : ''}. ${sig}.`}</T>
+    <Button kind="glass" icon="download" title="Wczytaj zjazdy z całego dnia" busy={busy} onPress={load} /></View></Card>;
+}
+async function todayRuns() { const d = new Date(); d.setHours(0, 0, 0, 0); return ((await useApp.getState().store?.runs(d.getTime(), Date.now())) ?? []).filter((r) => !r.hidden).length; }
