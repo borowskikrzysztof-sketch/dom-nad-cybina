@@ -98,6 +98,14 @@ describe('nagrywanie w tle przez Overland', () => {
     expect((await st().store!.runs()).filter((x) => x.start >= d3[0].t - 1000).every((x) => x.verified)).toBe(true);
     await put([{ ...d3[d3.length - 1], t: Date.now() - 1000, lat: 52.4, lon: 17 }]); expect(await mineLive()).toEqual([]);
     await put([{ ...d3[d3.length - 1], t: Date.now() - 500 }]); expect(await mineLive()).toHaveLength(1); await be().stopSharing(); await put([{ ...d3[d3.length - 1], t: Date.now() }]); expect(await mineLive()).toEqual([]);
+    // zjazd z zegarka wpisany na serwerze zastępuje ten z GPS i zostaje także po dosłaniu kolejnych pomiarów
+    const s3 = (await st().store!.runs()).filter((x) => x.start >= d3[0].t - 1000), x0 = s3[0], uid = be().userId, w = [new Date(x0.start + 5000).toISOString(), new Date(x0.end - 5000).toISOString()], sid = crypto.randomUUID();
+    await s.db.query('delete from public.runs where id=$1', [x0.id]); await s.db.query("insert into public.tracking_sessions(id,user_id,resort_id,started_at,ended_at,totals,segments,rev,finalized_at) values($1,$2,'bialka',$3,$4,'{}','[]',1,now())", [sid, uid, ...w]);
+    await s.db.query("insert into public.runs(id,user_id,session_id,resort_id,started_at,ended_at,manual,distance_m,max_speed_ms,avg_speed_ms,drop_m,verified,flags,verified_at) values(gen_random_uuid(),$1,$2,'bialka',$3,$4,true,759,14.8,11,153,true,'{added,watch}',now())", [uid, sid, ...w]);
+    const local = async () => (await st().store!.runs()).filter((x) => x.start < x0.end && x.end > x0.start).map((x) => [x.distance, x.flags]), server = async () => (await s.db.query('select distance_m::int d from public.runs where user_id=$1 and started_at<$3 and ended_at>$2', [uid, ...w])).rows;
+    await app.enterLive(uid); await vi.waitFor(async () => expect(await local()).toEqual([[759, ['added', 'watch']]]), 10000);
+    await settle(); await put([{ ...d3[d3.length - 1], t: Date.now() }]); expect((await T.trackerImport(true)).sessions).toBe(1); await settle(); expect(await local()).toEqual([[759, ['added', 'watch']]]); expect(await server()).toEqual([{ d: 759 }]);
+    expect((await st().store!.runs()).filter((x) => x.start >= d3[0].t - 1000)).toHaveLength(s3.length);
     await T.trackerOff(); expect((await send(day.slice(0, 5))).ok).toBe(false);
   });
 });

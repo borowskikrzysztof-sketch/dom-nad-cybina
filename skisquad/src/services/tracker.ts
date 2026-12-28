@@ -49,10 +49,11 @@ async function run(now: boolean) {
     const over = (await store.sessions()).filter((s) => s.startedAt <= to && (s.endedAt ?? Date.now()) >= from && !(cont && s.id === last));
     if (over.some((s) => s.status !== 'finished')) continue; // trwa jazda w SkiSquad – zdecydujemy po jej zakończeniu
     // Ktoś nacisnął „Rozpocznij jazdę” i zablokował telefon: zapis strony ma dziury, więc wygrywa pełniejszy ślad z Overland
-    for (const s of over) { const own = (await store.points(s.id)).length, his = c.filter((q) => near(q) && q.t >= s.startedAt && q.t <= (s.endedAt ?? 0)).length; if (!s.overrides.length && his > own * 1.2) await removeSession(s.id); }
+    // Sesja bez punktów to zjazdy dopisane (np. z zegarka): nie zastępujemy jej i nie wycinamy przez nią śladu
+    for (const s of over) { const own = (await store.points(s.id)).length; if (!own) continue; const his = c.filter((q) => near(q) && q.t >= s.startedAt && q.t <= (s.endedAt ?? 0)).length; if (!s.overrides.length && his > own * 1.2) await removeSession(s.id); }
     // Dom, praca i dojazd nas nie interesują: zostawiamy tylko odcinek od pierwszego do ostatniego punktu w ośrodku
     let a = c.findIndex(near), b = c.length - 1; if (a >= 0) while (!near(c[b])) b--; 
-    const taken = (await store.sessions()).map((s) => [s.startedAt, s.endedAt ?? Date.now()]);
+    const taken: number[][] = []; for (const s of await store.sessions()) if (s.status !== 'finished' || (await store.points(s.id)).length) taken.push([s.startedAt, s.endedAt ?? Date.now()]);
     const p = a < 0 ? [] : c.slice(a, b + 1).filter((q) => !taken.some(([x, y]) => q.t >= x && q.t <= y));
     for (const part of chunks(p)) {
       const id = await store.get<string>(LAST), prev = id ? await store.session(id) : null;

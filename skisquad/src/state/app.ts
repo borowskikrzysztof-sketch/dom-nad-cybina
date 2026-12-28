@@ -1,3 +1,4 @@
+import { dropCovered } from '../data/added';
 import { randomUUID } from 'expo-crypto';
 import { Appearance } from 'react-native';
 import { create } from 'zustand';
@@ -58,7 +59,7 @@ export async function enterLive(userId: string) {
 /** Nowy telefon: dociąga historię z serwera do lokalnej bazy. */
 async function restoreHistory(b: Backend, store: LocalStore) {
   const got = await b.pullHistory((await store.sessions()).map((s) => s.id)); if (!got.length) return;
-  for (const h of got) { await store.addPoints(h.session.id, h.points); await store.saveSession(h.session); await store.replaceRuns(h.session.id, h.runs); } bump();
+  for (const h of got) { await store.addPoints(h.session.id, h.points); await store.saveSession(h.session); await store.replaceRuns(h.session.id, h.runs); } await dropCovered(store); bump();
 }
 export async function leave(signOut = false) {
   const b = get().backend; const dev = await openStore('device');

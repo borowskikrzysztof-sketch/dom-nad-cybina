@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { isAbandoned } from '../core/chunks';
 import { isCoarse } from '../core/coarse';
 import { hasStuckAltitude } from '../core/filter';
+import { uncovered } from '../data/added';
 import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
 import { pressureToAltitude } from '../core/geo';
@@ -220,9 +221,9 @@ export async function finish(): Promise<string | null> {
   } finally { set({ busy: false }); }
 }
 async function persist(s: Session, st: LocalStore, points: readonly GpsPoint[]) {
-  const pm = pausedMs(s, s.endedAt!), a = analyze(points, resortById(s.resortId), s.overrides, pm), old = (await st.runs()).filter((r) => r.sessionId === s.id);
+  const pm = pausedMs(s, s.endedAt!), a = analyze(points, resortById(s.resortId), s.overrides, pm), every = await st.runs(), old = every.filter((r) => r.sessionId === s.id);
   // niezmienione zjazdy zachowują identyfikator
-  const runs: Run[] = a.runs.map((r) => { const o = old.find((x) => x.start === r.start && x.end === r.end); return { ...r, id: o?.id ?? newId(), sessionId: s.id, resortId: s.resortId, verified: o?.manual === r.manual ? o!.verified : null, flags: o?.flags ?? [], hidden: o?.hidden }; });
+  const runs: Run[] = uncovered(a.runs, every).map((r) => { const o = old.find((x) => x.start === r.start && x.end === r.end); return { ...r, id: o?.id ?? newId(), sessionId: s.id, resortId: s.resortId, verified: o?.manual === r.manual ? o!.verified : null, flags: o?.flags ?? [], hidden: o?.hidden }; });
   await st.replaceRuns(s.id, runs); await st.saveSession({ ...s, synced: false, totals: { ...a.totals, totalTime: (s.endedAt! - s.startedAt - pm) / 1000 } }); await st.enqueue('session', s.id, {});
 }
 /** Ośrodek, przy którym leży najwięcej punktów – dojazd z domu nie może o tym decydować. */
@@ -262,7 +263,7 @@ export async function extendSession(id: string, p: GpsPoint[]): Promise<number> 
 }
 export async function loadSession(id: string) {
   const st = useApp.getState().store; if (!st) return null; const s = await st.session(id); if (!s) return null; const points = await st.points(id);
-  return { session: s, points, ...analyze(points, resortById(s.resortId), s.overrides) };
+  return { session: s, points, watch: (await st.runs()).some((r) => r.sessionId === id && r.flags.includes('watch')), ...analyze(points, resortById(s.resortId), s.overrides) };
 }
 /** Ręczna poprawka klasyfikacji: wynik jest przeliczany, oznaczany i ponownie weryfikowany przez serwer. */
 export async function reclassify(id: string, seg: Segment, type: Activity) {
