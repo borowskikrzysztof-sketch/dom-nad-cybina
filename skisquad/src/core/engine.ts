@@ -1,6 +1,6 @@
 import { applyOverrides, classify, type MapContext } from './classify';
-import { coarseStats, isCoarse, mergeCoarse } from './coarse';
-import { GpsFilter, MAX_ACC } from './filter';
+import { coarseHours, coarseStats, finePoints, mergeCoarse } from './coarse';
+import { GpsFilter, repairAltitude } from './filter';
 import { runStats, sessionTotals, slice } from './stats';
 import type { Activity, GpsPoint, Override, RunStats, Segment, SessionTotals } from './types';
 
@@ -48,7 +48,7 @@ export class TrackEngine {
   private compute() {
     if (!this.points.length) return;
     this.lastCompute = this.points[this.points.length - 1].t;
-    const p = this.points.slice(this.tailFrom);
+    const p = repairAltitude(this.points.slice(this.tailFrom));
     this.tail = classify(p, this.ctx);
     // odcinek jest „zamknięty", gdy po nim trwa już inny, dostatecznie długi (zjazd: dłużej niż okno scalania)
     const now = this.lastCompute;
@@ -79,10 +79,11 @@ export class TrackEngine {
   finish() { return analyze(this.points, this.ctx, this.overrides, this.pausedMs); }
 }
 
-export function analyze(points: readonly GpsPoint[], ctx: MapContext, overrides: readonly Override[] = [], pausedMs = 0) {
+export function analyze(raw: readonly GpsPoint[], ctx: MapContext, overrides: readonly Override[] = [], pausedMs = 0) {
+  const points = repairAltitude(raw);
   // ślad z zewnątrz (Overland, GPX) nie przeszedł przez filtr na żywo: pozycje z Wi-Fi i nadajników udawałyby ruch
-  const coarse = isCoarse(points), good = coarse ? points.filter((p) => p.acc <= MAX_ACC) : points, fine = classify(good, ctx);
-  const segments = applyOverrides(coarse ? mergeCoarse(fine, points) : fine, overrides);
+  const hours = coarseHours(points), coarse = hours.size > 0, good = coarse ? finePoints(points, hours) : points, fine = classify(good, ctx);
+  const segments = applyOverrides(coarse ? mergeCoarse(fine, points, hours) : fine, overrides);
   const runs = segments.filter((s) => s.type === 'run').map((s) => {
     const r = runStats(good, s.start, s.end), all = coarse ? slice(points, s.start, s.end) : [];
     if (!all.length) return { ...r, manual: !!s.manual };

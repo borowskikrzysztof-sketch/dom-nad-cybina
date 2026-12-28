@@ -19,3 +19,5 @@ export function degrade(p: readonly GpsPoint[], seed = 1): GpsPoint[] {
   }
   return out;
 }
+/** Redmi: co kilka minut przez 40 s zamiast wysokości wraca jedna i ta sama stara wartość. */
+export const stuckAltitude = (p: readonly GpsPoint[], h = 640.4): GpsPoint[] => p.map((q) => ((q.t - p[0].t) / 1000 % 190 < 40 ? { ...q, alt: h } : q));

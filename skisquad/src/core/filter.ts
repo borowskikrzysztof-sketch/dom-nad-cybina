@@ -101,3 +101,27 @@ export function smoothAltitude(p: readonly GpsPoint[], halfS = 6): (number | nul
     return mid.reduce((x, y) => x + y, 0) / mid.length;
   });
 }
+
+/** Wartości „zawieszone”: dokładnie ta sama wysokość wraca wiele razy, a wejście lub wyjście z niej to niemożliwy skok w pionie. */
+function stuckValues(p: readonly GpsPoint[]): Set<number> {
+  // przy pozycjach z Wi-Fi powtarzająca się wysokość to mapa terenu, a nie zawieszony czujnik
+  if (p.filter((q) => q.acc > MAX_ACC).length > p.length * 0.05) return new Set();
+  const n = new Map<number, number>(), jump = new Set<number>(); let l: GpsPoint | null = null;
+  for (const q of p) {
+    if (q.alt == null) continue; n.set(q.alt, (n.get(q.alt) ?? 0) + 1);
+    if (l && Math.abs(q.alt - l.alt!) >= 25 && Math.abs(q.alt - l.alt!) / Math.max((q.t - l.t) / 1000, 0.5) > 12) { jump.add(q.alt); jump.add(l.alt!); } l = q;
+  }
+  return new Set([...jump].filter((h) => n.get(h)! >= 4));
+}
+export const hasStuckAltitude = (p: readonly GpsPoint[]) => stuckValues(p).size > 0;
+/** Część telefonów z Androidem (np. Redmi) wplata między dobre odczyty starą wysokość. Zastępujemy ją prostą między dobrymi pomiarami. */
+export function repairAltitude(p: readonly GpsPoint[]): readonly GpsPoint[] {
+  const bad = stuckValues(p); if (!bad.size) return p;
+  const out = p.map((q) => (q.alt != null && bad.has(q.alt) ? { ...q, alt: null as number | null } : q)); let a = -1;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].alt == null) continue;
+    if (a >= 0 && out[i].t - out[a].t <= 600_000) for (let k = a + 1; k < i; k++) if (p[k].alt != null) out[k] = { ...out[k], alt: Math.round((out[a].alt! + ((out[i].alt! - out[a].alt!) * (p[k].t - p[a].t)) / (p[i].t - p[a].t)) * 10) / 10 };
+    a = i;
+  }
+  return out;
+}

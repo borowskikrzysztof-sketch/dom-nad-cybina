@@ -18,7 +18,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/services/push';
 import { boot, sync, useApp } from '@/state/app';
 import { trackerRefresh } from '@/services/tracker';
-import { restore } from '@/tracking/recorder';
+import { reanalyzeSaved, restore } from '@/tracking/recorder';
 import { RecoverSheet } from '@/ui/RecoverSheet';
 import { toast, ToastHost } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -30,7 +30,7 @@ export default function Root() {
   const phase = useApp((s) => s.phase), t = useTheme(), ready = (fonts || !!err) && phase !== 'boot';
   useEffect(() => { boot(); }, []);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
-  useEffect(() => { if (phase === 'ready') restore().catch(() => {}); }, [phase]);
+  useEffect(() => { if (phase === 'ready') restore().catch(() => {}).then(reanalyzeSaved).catch(() => {}); }, [phase]);
   useEffect(() => {
     // ślad nagrany w tle przez Overland: dołączamy po otwarciu i po powrocie do strony
     if (Platform.OS !== 'web' || phase !== 'ready') return; const f = () => { if (document.visibilityState === 'visible') trackerRefresh().then((r) => { if (r.runs) toast(`Dodano zjazdy: ${r.runs}`); }).catch(() => {}); };

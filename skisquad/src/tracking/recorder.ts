@@ -7,6 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import { isAbandoned } from '../core/chunks';
 import { isCoarse } from '../core/coarse';
+import { hasStuckAltitude } from '../core/filter';
 import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
 import { pressureToAltitude } from '../core/geo';
@@ -245,10 +246,12 @@ export async function importPoints(p: GpsPoint[], fallback: string | null): Prom
   const s: Session = { id: newId(), resortId: rs?.id ?? fallback, tripId: backend.mode === 'live' ? trip?.id ?? null : null, startedAt: a, endedAt: b, status: 'finished', pauses: [], totals: null, overrides: [], synced: false };
   await st.saveSession(s); await st.addPoints(s.id, p); await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
 }
-/** Jednorazowo przelicza zapisane wcześniej jazdy ze śladem zgrubnym (stary algorytm liczył skoki pozycji jako zjazdy). Ręcznych poprawek nie rusza. */
-export async function reanalyzeCoarse(): Promise<number> {
-  const { store: st, backend } = useApp.getState(), KEY = 'coarse:v1'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
-  for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p)) { await persist(s, st, p); n++; } }
+let redo: Promise<number> | null = null;
+/** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny i zawieszoną wysokość. Ręcznych poprawek nie rusza. */
+export const reanalyzeSaved = () => (redo ??= reanalyze().finally(() => { redo = null; }));
+async function reanalyze(): Promise<number> {
+  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v2'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
+  for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p) || hasStuckAltitude(p)) { await persist(s, st, p); n++; } }
   await st.set(KEY, true); if (n) { bump(); sync().catch(() => {}); } return n;
 }
 /** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */

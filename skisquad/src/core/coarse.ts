@@ -8,7 +8,15 @@ import type { GpsPoint, RunStats, Segment } from './types';
  * Pozioma pozycja nie nadaje się wtedy do rozpoznania zjazdu, ale wysokość tak: zjazd to wyraźny spadek po dłuższym wjeździe.
  */
 const COARSE_SHARE = 0.15, H = 70, BIN = 15_000, MIN_S = 30, MAX_S = 900, MIN_LIFT = 90;
-export const isCoarse = (p: readonly GpsPoint[]) => p.length >= 20 && p.filter((q) => q.acc > MAX_ACC).length > p.length * COARSE_SHARE;
+const hour = (t: number) => Math.floor(t / 3600_000);
+/** Godziny ze śladem zgrubnym. Liczone osobno, bo noc przy dobrym zasięgu ukryłaby kiepski GPS na stoku (i odwrotnie). */
+export function coarseHours(p: readonly GpsPoint[]): Set<number> {
+  const n = new Map<number, [number, number]>(); for (const q of p) { const k = hour(q.t), c = n.get(k) ?? [0, 0]; c[0]++; if (q.acc > MAX_ACC) c[1]++; n.set(k, c); }
+  return new Set([...n].filter(([, [all, bad]]) => all >= 20 && bad > all * COARSE_SHARE).map(([k]) => k));
+}
+export const isCoarse = (p: readonly GpsPoint[]) => coarseHours(p).size > 0;
+/** Punkty do zwykłej analizy: w zgrubnych godzinach tylko te z GPS. */
+export const finePoints = (p: readonly GpsPoint[], hours: Set<number>) => p.filter((q) => q.acc <= MAX_ACC || !hours.has(hour(q.t)));
 
 type Alt = { t: number; h: number };
 /** Mediana wysokości w przedziałach 15 s, ważona dokładnością. Zero oznacza brak odczytu. */
@@ -51,15 +59,15 @@ export function descents(p: readonly GpsPoint[]): [number, number][] {
 }
 
 /** Odcinki z dokładnych pomiarów uzupełnione o zjazdy widoczne tylko w wysokości; „zjazdy” ze skoków pozycji znikają. */
-export function mergeCoarse(fine: Segment[], p: readonly GpsPoint[]): Segment[] {
-  const found = descents(p), used = new Set<Segment>(), add: Segment[] = [];
+export function mergeCoarse(fine: Segment[], p: readonly GpsPoint[], hours = coarseHours(p)): Segment[] {
+  const poor = (a: number, b: number) => hours.has(hour(a)) || hours.has(hour(b)), found = descents(p).filter(([a, b]) => poor(a, b)), used = new Set<Segment>(), add: Segment[] = [];
   for (const [a, b] of found) {
     const over = fine.filter((s) => s.type === 'run' && s.start < b && s.end > a);
     const one = over.find((s) => Math.min(s.end, b) - Math.max(s.start, a) >= 0.6 * Math.max(b - a, s.end - s.start));
     if (one) used.add(one); else add.push({ type: 'run', start: a, end: b, confidence: 0.5 });
   }
   const solid = (s: Segment) => p.filter((q) => q.t >= s.start && q.t <= s.end && q.acc <= 20 && q.spd != null && q.spd >= 0).length >= 0.5 * (s.end - s.start) / 1000;
-  let segs: Segment[] = fine.map((s) => (s.type === 'run' && !used.has(s) && (add.some((x) => x.start < s.end && x.end > s.start) || !solid(s)) ? { ...s, type: 'unknown', confidence: 0.2 } : s));
+  let segs: Segment[] = fine.map((s) => (s.type === 'run' && poor(s.start, s.end) && !used.has(s) && (add.some((x) => x.start < s.end && x.end > s.start) || !solid(s)) ? { ...s, type: 'unknown', confidence: 0.2 } : s));
   for (const x of add) segs = segs.flatMap((s) => s.end <= x.start || s.start >= x.end ? [s] : [...(s.start < x.start ? [{ ...s, end: x.start }] : []), ...(s.end > x.end ? [{ ...s, start: x.end }] : [])]);
   return [...segs, ...add].filter((s) => s.end > s.start).sort((x, y) => x.start - y.start);
 }

@@ -90,6 +90,16 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     expect(res.filter((r) => r.flags.includes('overlap')).length).toBe(3);
     expect(res.some((r) => r.verified)).toBe(false);
   });
+  it('przeliczona jazda poprawia na serwerze wysokość punktu i nic poza nią', async () => {
+    const u = await user('Redmi'), good = simulateDay(bialka, DAY - 45 * 86400_000, 2, { seed: 3, skill: 0.5 }).points.map((q) => ({ ...q, baro: null })), sid = randomUUID();
+    const send = (p: any[]) => as(u, (q) => q('select push_points($1,$2) n', [sid, JSON.stringify(p)]));
+    await admin.query('insert into tracking_sessions(id,user_id,resort_id,started_at,ended_at) values($1,$2,$3,to_timestamp($4),to_timestamp($5))', [sid, u, 'bialka', good[0].t / 1000, good[60].t / 1000]);
+    const row = (alt: number | null, lat = 49.39) => [good[5].t, lat, 20.09, alt, 3, 5, 0, 0], read = async () => (await admin.query('select lat, alt from gps_points where session_id=$1', [sid])).rows;
+    await send([row(640)]); await send([row(900, 49.4), row(900, 49.4)]); expect(await read()).toEqual([{ lat: 49.39, alt: 900 }]);
+    await send([row(null)]); expect((await read())[0].alt).toBe(900);
+    await expect(as(K, (q) => q('select push_points($1,$2)', [sid, JSON.stringify([row(1)])]))).rejects.toThrow('Brak dostępu');
+  });
+
   it('starsza wersja sesji nie nadpisuje nowszej', async () => {
     const pts = day(31, 2, 0.4, DAY - 40 * 86400_000), { id } = await sync(M, pts, { rev: 5 });
     const v = await as(M, (q) => q('select upsert_session($1) v', [{ id, started_at: iso(pts[0].t), ended_at: iso(pts[0].t + 1000), rev: 2 }]));

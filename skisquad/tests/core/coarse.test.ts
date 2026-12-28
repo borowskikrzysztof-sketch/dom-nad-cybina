@@ -19,3 +19,8 @@ test('leżący telefon ze skaczącą pozycją i wysokością nie tworzy zjazdów
   const p = Array.from({ length: 900 }, (_, i): GpsPoint => { const acc = i % 9 ? 60 + rnd() * 400 : 8; return { t: T0 + i * 7000, lat: 49.3897 + ((rnd() - 0.5) * acc) / 111195, lon: 20.0982 + ((rnd() - 0.5) * acc) / 72000, alt: i % 50 === 7 ? 0 : i % 70 === 9 ? 860 : 705 + rnd() * 12, acc, spd: i % 9 ? null : 0, hdg: null, baro: null }; });
   expect(descents(p)).toEqual([]); expect(analyze(p, bialka).runs).toEqual([]);
 });
+test('noc w domu z dobrą pozycją nie ukrywa kiepskiego GPS na stoku', () => {
+  const p = degrade(simulateDay(bialka, T0, 5, { seed: 7, skill: 0.5 }).points, 7), f = { ...p[0], acc: 6, spd: 0 };
+  const night = Array.from({ length: 20000 }, (_, i): GpsPoint => ({ ...f, t: T0 - 3600_000 - (20000 - i) * 1000 }));
+  expect(isCoarse([...night, ...p])).toBe(true); expect(analyze([...night, ...p], bialka).runs.length).toBe(analyze(p, bialka).runs.length);
+});

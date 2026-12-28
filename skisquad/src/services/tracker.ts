@@ -5,7 +5,7 @@ import type { GpsPoint } from '../core/types';
 import { api, plError, supabase } from '../data/supabase';
 import { nearestResort, RESORTS } from './resorts';
 import { useApp } from '../state/app';
-import { extendSession, importPoints, reanalyzeCoarse, removeSession, resortOf } from '../tracking/recorder';
+import { extendSession, importPoints, reanalyzeSaved, removeSession, resortOf } from '../tracking/recorder';
 /** Nagrywanie w tle przez osobną aplikację Overland (iPhone + wersja internetowa). */
 export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number; live: boolean };
 const rpc = async (f: string, a?: object): Promise<any> => { const { data, error } = await supabase.rpc(f, a); if (error) throw new Error(plError(error)); return data; };
@@ -40,7 +40,7 @@ export async function trackerRefresh(now = false) {
 }
 async function run(now: boolean) {
   const { store, backend } = useApp.getState(); let runs = 0, sessions = 0; if (!store || backend?.mode !== 'live') return { runs, sessions };
-  await reanalyzeCoarse(); const all: GpsPoint[] = [];
+  await reanalyzeSaved(); const all: GpsPoint[] = [];
   for (let after = '-infinity'; ;) { const r: any[] = await rpc('tracker_fetch', { p_after: after }); for (const x of r) all.push({ t: Date.parse(x.t), lat: x.lat, lon: x.lon, alt: x.alt, acc: x.acc, spd: x.spd, hdg: x.hdg, baro: null }); if (r.length < 1000) break; after = r[r.length - 1].t; }
   for (const c of chunks(all)) {
     const from = c[0].t, to = c[c.length - 1].t, last = await store.get<string>(LAST), open = last ? await store.session(last) : null, cont = !!open?.endedAt && open.startedAt <= from && from - open.endedAt < GAP;
