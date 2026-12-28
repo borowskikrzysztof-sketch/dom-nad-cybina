@@ -16,7 +16,7 @@ def flow(name, *steps):
     f = tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False); f.write(f'appId: {PKG}\n---\n' + '\n'.join('- ' + s for s in steps) + '\n'); f.close()
     try:
         for k in range(3):
-            try: run('maestro', 'test', f.name, timeout=900); break
+            try: return plain(run('maestro', 'test', f.name, timeout=900))
             except RuntimeError as e:
                 # sterownik Maestro nie wstał: żaden krok jeszcze się nie wykonał, więc powtórka niczego nie ukrywa
                 if 'IOSDriverTimeoutException' not in str(e) or k == 2: raise
@@ -26,13 +26,14 @@ see = lambda t: f'extendedWaitUntil: {{visible: ".*{t}.*", timeout: 60000}}'
 tap = lambda t: f'tapOn: "{t}"'
 # pasek zakładek: pełne dopasowanie nazwy i ponowienie, gdy ekran jeszcze się rysuje
 tab = lambda t: f'tapOn: {{text: "^{t}$", retryTapIfNoChange: true, waitToSettleTimeoutMs: 3000}}'
-def open_tab(name, text):
-    """Symulator gubi czasem dotknięcie: sprawdzamy skutek i ponawiamy najwyżej dwa razy, a liczba prób trafia do wyniku."""
-    for k in range(1, 4):
-        try: flow(f'02-{name}', tab(name), f'extendedWaitUntil: {{visible: ".*{text}.*", timeout: 20000}}'); return k
-        except RuntimeError as e:
-            if k == 3 or 'is visible' not in str(e): raise
-            print(f'zakładka {name}: dotknięcie nr {k} bez skutku', flush=True)
+def tabs(*items):
+    """Pierwsze dotknięcie po starcie sesji Maestro bywa gubione, bo sterownik dopiero przejmuje ekran. Dlatego jedna sesja na wszystkie
+    zakładki i ponowienie wewnątrz niej, dopóki nie widać skutku. Liczba dotknięć trafia do wyniku."""
+    steps = []
+    for name, text in items:
+        steps += [f'repeat: {{times: 4, while: {{notVisible: ".*{text}.*"}}, commands: [{{{tab(name)}}}, {{extendedWaitUntil: {{visible: ".*{text}.*", timeout: 10000, optional: true}}}}]}}', see(text)]
+    out = flow('02-ekrany', *steps)
+    return ', '.join(f'{n} {len(re.findall(rf"Tap on .?.?{n}.*COMPLETED", out))}' for n, _ in items)
 def db(sql, *a):
     path = glob.glob(sim('get_app_container', 'booted', PKG, 'data').strip() + '/**/skisquad-demo.db', recursive=True)[0]
     c = sqlite3.connect(path, timeout=10); r = c.execute(sql, a).fetchall(); c.close(); return r
@@ -41,7 +42,7 @@ def main(app):
     sim('install', 'booted', app); sim('privacy', 'booted', 'grant', 'location', PKG); sim('location', 'booted', 'set', '49.38463,20.08090')
     flow('01-start', 'launchApp', see('Zaloguj się'), 'scrollUntilVisible: {element: "Uruchom tryb demo", direction: DOWN}', tap('Uruchom tryb demo'), see('Rozpocznij jazdę'))
     say('aplikacja uruchamia się na iOS, tryb demo działa')
-    k = [open_tab(*x) for x in (('Mapa', 'Warstwy mapy'), ('Ranking', 'Maksymalna prędkość'), ('Profil', 'Historia zjazdów'))]
+    k = tabs(('Mapa', 'Warstwy mapy'), ('Ranking', 'Maksymalna prędkość'), ('Profil', 'Historia zjazdów'))
     say(f'zakładki Mapa, Ranking i Profil otwierają się (dotknięcia: {k})')
     # przełącznik jest w pierwszej karcie ekranu; przewijanie „do środka” potrafiło go minąć
     flow('03-gps', 'scrollUntilVisible: {element: "Ustawienia", direction: DOWN}', tap('Ustawienia'), see('Używaj prawdziwego GPS'), 'waitForAnimationToEnd: {timeout: 3000}', 'tapOn: {text: "Używaj prawdziwego GPS", index: 1}', 'stopApp', 'launchApp', see('Rozpocznij jazdę'))
