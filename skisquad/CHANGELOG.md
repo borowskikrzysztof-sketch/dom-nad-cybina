@@ -10,6 +10,7 @@
 - Ostrzeżenie, gdy Overland przestał wysyłać pomiary.
 - Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
+- Ranking i historia bez dopisku „poprawione ręcznie”.
 - Android: telefony, które podają zawieszoną wysokość (np. Redmi), nie dzielą już zjazdu na dwa i nie robią zjazdu z wyciągu. Zapisane jazdy przeliczają się same.
 - Ślad zgrubny oceniany godzina po godzinie: noc w domu nie ukrywa kiepskiego GPS na stoku.
 - Android: usunięta losowa awaria przy starcie (GWP-ASan i silnik Hermes).
