@@ -68,11 +68,21 @@ def drive(points):
     for p in points:
         time.sleep(max(0, t0 + p[0] - points[0][0] - time.time())); fix(p)
 
+def root(limit=60):
+    """adbd restartuje się przy przejściu na root i potrafi zerwać połączenie („closed”), więc liczy się potwierdzony skutek, a nie odpowiedź polecenia."""
+    end, err = time.time() + limit, ''
+    while time.time() < end:
+        r = subprocess.run(['adb', 'root'], capture_output=True, timeout=30); err = (r.stderr + r.stdout).decode('utf8', 'replace').strip(); time.sleep(3)
+        try: adb('wait-for-device', timeout=20)
+        except subprocess.TimeoutExpired: continue
+        if sh('id -u', check=False).strip() == '0': return
+    raise RuntimeError(f'emulator nie dał uprawnień root: {err[:300]}')
+
 system0 = None
 def procs(): return sh('echo system=$(pidof system_server) gms=$(pidof com.google.android.gms.persistent) app=$(pidof '+PKG+')').strip()
 def main(apk):
     global system0; system0 = procs().split()[0]; print('procesy:', procs(), flush=True)
-    adb('root'); time.sleep(3); adb('wait-for-device')
+    root()
     for k in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh(f'settings put global {k} 0')
     sh('settings put secure location_mode 3'); sh('svc power stayon false'); sh('settings put system screen_off_timeout 1800000')
     adb('install', '-g', apk, timeout=240); adb('logcat', '-c')
