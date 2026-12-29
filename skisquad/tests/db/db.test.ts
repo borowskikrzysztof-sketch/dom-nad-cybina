@@ -69,6 +69,17 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     const ok = await one(at, [907, 825, 788, 763]); expect(ok.verified).toBe(true); expect(ok.flags).toEqual(['approx']); expect(Number(ok.distance_m)).toBeGreaterThan(500);
     expect((await one(at, [800, 801, 800, 799])).verified).toBe(false); expect((await one(at, [907, 763])).verified).toBe(false);
   });
+  it('Overland: ponowne połączenie nie zatyka kolejki punktami ze starym kodem, a wyłączony kod nie działa', async () => {
+    const u = await user('Łączący'), create = () => as(u, async (q) => (await q('select tracker_create() c'))[0].c as string), t0 = Date.now() - 600_000; let n = 0;
+    const loc = (code: string, t = t0 + ++n * 1000) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [20.09, 49.38] }, properties: { timestamp: iso(t), device_id: code, horizontal_accuracy: 5 } });
+    const send = (l: object[]) => as(null, (q) => q('select tracker_ingest($1)', [JSON.stringify({ locations: l })])), st = async () => (await as(u, (q) => q('select tracker_status() s')))[0].s;
+    const a = await create(); await send([loc(a)]); const b = await create();
+    await send([loc(a), loc(a)]); expect((await st()).waiting).toBe(3); expect((await st()).last_at).toBe(null);
+    await send([loc(a), loc(b)]); expect((await st()).waiting).toBe(5); expect((await st()).last_at).not.toBe(null);
+    await expect(send([loc('zmyslony')])).rejects.toThrow('Nieznane');
+    await as(u, (q) => q('select tracker_delete()')); expect((await st()).waiting).toBe(0); await expect(send([loc(b)])).rejects.toThrow('Nieznane');
+    const c = await create(), later = Date.now() + 60_000; await expect(send([loc(a, later), loc(b, later)])).rejects.toThrow('Nieznane'); await send([loc(b, later), loc(c)]); expect((await st()).waiting).toBe(2);
+  });
   it('ślad zgrubny: serwer uznaje zjazdy po spadku wysokości i liczy to samo co aplikacja', async () => {
     const u = await user('Zgrubny'), p = degrade(simulateDay(bialka, DAY - 40 * 86400_000, 5, { seed: 7, skill: 0.5 }).points, 7), { res, a } = await sync(u, p);
     const by = [...a.runs].sort((x, y) => x.start - y.start); expect(res.length).toBe(by.length); expect(res.length).toBeGreaterThanOrEqual(4);
