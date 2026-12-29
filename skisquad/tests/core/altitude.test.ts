@@ -25,4 +25,8 @@ test('jeden krótki zjazd z zamrożoną albo zerową wysokością też się licz
   const d = simulateDay(bialka, T0, 1, { seed: 3 }), r = d.truth.find((x) => x.type === 'run')!, p = d.points.filter((q) => q.t >= r.start - 20_000 && q.t <= r.end + 20_000);
   for (const alt of [734, 0]) expect(analyze(p.map((q) => ({ ...q, alt, baro: null })), bialka).runs).toHaveLength(1);
 });
+test('zamrożona wysokość drgająca o centymetry (tak podaje ją Android) też jest rozpoznawana', () => {
+  const d = simulateDay(bialka, T0, 1, { seed: 3 }), r = d.truth.find((x) => x.type === 'run')!, p = d.points.filter((q) => q.t >= r.start - 20_000 && q.t <= r.end + 20_000).map((q, i) => ({ ...q, alt: 915.3 + Math.sin(i) * 0.4 + i * 0.004, baro: null }));
+  expect(hasStuckAltitude(p, bialka)).toBe(true); expect(analyze(p, bialka).runs).toHaveLength(1);
+});
 test('sprawna wysokość w innych ośrodkach nie jest uznawana za zamrożoną', () => { for (const r of resorts) { let p; try { p = simulateDay(r, T0, 2, { seed: 5 }).points; } catch { continue; } expect(hasStuckAltitude(p, r), r.id).toBe(false); } });

@@ -170,7 +170,7 @@ def main(apk):
     shot('09-zamrozona-wysokosc'); assert s['status'] == 'finished', 'druga jazda nie została zapisana'
     alts = {round(r[0]) for r in db('select alt from points where session_id=? and alt is not null', sid2)}; runs = [json.loads(r[0]) for r in db('select json from runs where session_id=?', sid2)]
     say(f"wysokość zamrożona ({len(alts)} różnych wartości): zapisane zjazdy {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, spadek ' + str(round(r['drop'])) + ' m' for r in runs)}")
-    assert len(alts) <= 3 and len(runs) == 1, 'zjazd z zamrożoną wysokością zginął'
+    assert len(alts) <= 8 and len(runs) == 1, 'zjazd z zamrożoną wysokością zginął'
     link('ustawienia'); find('Laboratorium GPS'); alive()
 
     for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('historia', 'zjazd'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:

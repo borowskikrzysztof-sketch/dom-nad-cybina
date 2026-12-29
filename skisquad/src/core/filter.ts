@@ -117,6 +117,8 @@ function stuckValues(p: readonly GpsPoint[]): Set<number> {
 type Ctx = Pick<Resort, 'pistes' | 'lifts' | 'bbox'> | null;
 /** Teren, na którym telefon musiałby zmienić wysokość co najmniej o tyle, a podaje wciąż tę samą. */
 const FROZEN_M = 20;
+/** Android potrafi drgać o centymetry wokół zamrożonej wartości, więc „ta sama” znaczy: w granicach 1,5 m. */
+const SAME_M = 1.5;
 /**
  * Wysokość zamrożona albo zerowa: telefon jedzie (GPS i prędkość są dobre), a wysokość stoi w miejscu, choć mapa tras mówi o wyraźnym spadku lub wjeździe.
  * Takiej nie da się odgadnąć z sąsiednich pomiarów, bo potrafi trwać cały zjazd.
@@ -126,7 +128,7 @@ function frozen(p: readonly GpsPoint[], ctx: Ctx): boolean {
   for (const q of p) {
     if (q.alt == null || q.acc > MAX_ACC) continue; const h = g.at(q); if (h == null) continue;
     if (q.alt === 0 && h > 100) return true;
-    if (q.alt !== v) { v = q.alt; lo = hi = h; n = 1; continue; }
+    if (v == null || Math.abs(q.alt - v) > SAME_M) { v = q.alt; lo = hi = h; n = 1; continue; }
     lo = Math.min(lo, h); hi = Math.max(hi, h); if (++n >= 5 && hi - lo >= FROZEN_M) return true;
   }
   return false;
