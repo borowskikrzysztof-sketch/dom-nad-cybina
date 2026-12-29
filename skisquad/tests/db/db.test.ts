@@ -80,6 +80,10 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     await as(u, (q) => q('select tracker_delete()')); expect((await st()).waiting).toBe(0); await expect(send([loc(b)])).rejects.toThrow('Nieznane');
     const c = await create(), later = Date.now() + 60_000; await expect(send([loc(a, later), loc(b, later)])).rejects.toThrow('Nieznane'); await send([loc(b, later), loc(c)]); expect((await st()).waiting).toBe(2);
   });
+  it('zapis co 5 sekund: serwer liczy tę samą prędkość maksymalną co aplikacja', async () => {
+    const p = day(4, 2, 0.6, DAY - 70 * 86400_000).filter((_, k) => k % 5 === 0), { res, a } = await sync(await user('Rzadki'), p); expect(res).toHaveLength(a.runs.length);
+    res.forEach((r, i) => { expect(Number(r.max_speed_ms)).toBeGreaterThan(5); expect(Number(r.max_speed_ms)).toBeCloseTo(a.runs[i].maxSpeed, 0); });
+  });
   it('ślad zgrubny: serwer uznaje zjazdy po spadku wysokości i liczy to samo co aplikacja', async () => {
     const u = await user('Zgrubny'), p = degrade(simulateDay(bialka, DAY - 40 * 86400_000, 5, { seed: 7, skill: 0.5 }).points, 7), { res, a } = await sync(u, p);
     const by = [...a.runs].sort((x, y) => x.start - y.start); expect(res.length).toBe(by.length); expect(res.length).toBeGreaterThanOrEqual(4);

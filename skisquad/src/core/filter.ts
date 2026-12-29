@@ -65,11 +65,18 @@ export function pointSpeeds(p: readonly GpsPoint[]): number[] {
 /**
  * Maksymalna WIARYGODNA prędkość: musi utrzymać się w 3 kolejnych odczytach (≥2 s, ≤8 s),
  * być potwierdzona przemieszczeniem pozycji i mieć dobrą dokładność. Pojedynczy skok nie przechodzi.
+ * Przy rzadkim zapisie (Overland co 5 s) wystarczą dwa kolejne odczyty z prędkością z GPS, bo same obejmują kilka sekund.
  * Lustrzana implementacja: verify_run() w migracji SQL.
  */
 export function verifiedMaxSpeed(p: readonly GpsPoint[]): number {
   const s = pointSpeeds(p);
   let best = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], dt = (b.t - a.t) / 1000;
+    if (dt < 3 || dt > 8 || Math.max(a.acc, b.acc) > 20 || a.spd == null || b.spd == null || a.spd < 0 || b.spd < 0) continue;
+    const v = Math.min(a.spd, b.spd, ((dist(a, b) + 0.5 * Math.min(a.acc + b.acc, 16)) / dt) * 1.15);
+    if (v > best && v <= MAX_PLAUSIBLE) best = v;
+  }
   for (let i = 2; i < p.length; i++) {
     const a = p[i - 2], b = p[i], dt = (b.t - a.t) / 1000;
     if (dt < 1.9 || dt > 8 || Math.max(a.acc, p[i - 1].acc, b.acc) > 20) continue;

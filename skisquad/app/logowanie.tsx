@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accounts, configured, type Account } from '@/data/supabase';
 import { apple, authOptions, google, resend, sendReset, setPassword, signIn, signUp, validEmail, verify } from '@/services/auth';
 import { enterDemo, enterLive, useApp } from '@/state/app';
-import { Button, Card, Field, Row, T, tatry, toast } from '@/ui/kit';
+import { Button, Card, Field, Row, T, tatryEkipa, toast } from '@/ui/kit';
 import { Icon, Logo } from '@/ui/icons';
 import { Avatar } from '@/ui/Avatar';
 import { F, useTheme } from '@/ui/theme';
@@ -23,7 +23,7 @@ export default function Logowanie() {
   const pass = (l: string, fresh: boolean) => <Field label={l} icon="lock" value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoComplete={fresh ? 'new-password' : 'current-password'} textContentType={fresh ? 'newPassword' : 'password'} error={eP} />;
   const otp = <Field label="Kod z e-maila" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, ''))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={8} style={{ letterSpacing: 6, fontFamily: F.bold, fontSize: 22 }} />;
   const link = (l: string, f: () => void) => <Pressable accessibilityRole="button" hitSlop={8} onPress={f} style={{ alignSelf: 'center', padding: 8 }}><T color={t.primary} style={{ fontFamily: F.semi }}>{l}</T></Pressable>;
-  return <View style={{ flex: 1, backgroundColor: t.bg }}><View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}><Image source={tatry} style={{ flex: 1 }} contentFit="cover" contentPosition={{ top: '50%', left: '42%' }} /><LinearGradient colors={['rgba(9,50,86,0.8)', 'rgba(9,50,86,0.15)', t.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', inset: 0 }} /></View>
+  return <View style={{ flex: 1, backgroundColor: t.bg }}><View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}><Image source={tatryEkipa} style={{ flex: 1 }} contentFit="cover" contentPosition={{ top: '62%', left: '50%' }} /><LinearGradient colors={['rgba(9,50,86,0.8)', 'rgba(9,50,86,0.15)', t.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', inset: 0 }} /></View>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: i.top + 46, paddingHorizontal: 18, paddingBottom: i.bottom + 24, gap: 14, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
       <View style={{ alignItems: 'center', gap: 10, marginBottom: 34 }}><Logo size={46} /><Text style={{ fontFamily: F.italic, fontSize: 42, color: '#fff', letterSpacing: -1.5 }}>SkiSquad</Text><T style={{ color: '#fff', fontFamily: F.semi, textShadowColor: 'rgba(8,28,56,0.6)', textShadowRadius: 8 }}>Wspólne wyjazdy. Jeden stok.</T></View>
       {err0 ? <T v="small" color={t.red}>{err0}</T> : null}

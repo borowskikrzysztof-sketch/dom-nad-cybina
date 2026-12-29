@@ -13,6 +13,8 @@ import { Icon, Logo, type IconName } from './icons';
 import { F, R, useTheme } from './theme';
 
 export const tatry = require('../../assets/img/tatry.jpg');
+/** Pionowe zdjęcie zrobione na stoku przez ekipę: logowanie i grafika na Stories. */
+export const tatryEkipa = require('../../assets/img/tatry-ekipa.jpg');
 export const haptic = (k: 'light' | 'medium' | 'success' | 'warning' = 'light') => { if (Platform.OS === 'web' || !useApp.getState().settings.haptics) return; (k === 'success' ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : k === 'warning' ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning) : Haptics.impactAsync(k === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light)).catch(() => {}); };
 
 type V = 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'tiny' | 'num';

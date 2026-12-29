@@ -21,6 +21,11 @@ describe('dystans i prędkość', () => {
     expect(real).toBeLessThan(naive * 0.6);
     expect(analyze(filterPoints(s.points), bialka).totals.runDistance).toBe(0);
   });
+  it('prędkość maksymalna przy zapisie co 5 sekund; pojedynczy skok nadal nie przechodzi', () => {
+    const d = simulateDay(bialka, T0, 2, { seed: 4 }), full = analyze(filterPoints(d.points), bialka).runs, rare = analyze(filterPoints(d.points.filter((_, k) => k % 5 === 0)), bialka).runs;
+    expect(rare).toHaveLength(full.length); rare.forEach((r, k) => { expect(r.maxSpeed).toBeGreaterThan(full[k].maxSpeed * 0.75); expect(r.maxSpeed).toBeLessThan(full[k].maxSpeed * 1.1); });
+    const flat = Array.from({ length: 9 }, (_, k) => ({ t: T0 + k * 5000, lat: 49.38 + k * 0.0002, lon: 20.08, alt: 800, acc: 5, spd: k === 4 ? 40 : 4.4, hdg: null, baro: null })); expect(verifiedMaxSpeed(flat)).toBeLessThan(6);
+  });
   it('pojedynczy skok prędkości nie staje się rekordem', () => {
     const p = Array.from({ length: 60 }, (_, i) => pt(i, i * 12, 12)); p[30].spd = 45;
     expect(verifiedMaxSpeed(p) * 3.6).toBeCloseTo(43.2, 0);
