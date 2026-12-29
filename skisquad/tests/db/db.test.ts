@@ -63,6 +63,12 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     const u = await user('Zamrożony'), raw = frozenAltitude(day(77, 4)), n = analyze(day(77, 4), bialka).runs.length, r = await sync(u, [...repairAltitude(raw, bialka)]);
     expect(r.res).toHaveLength(n); expect(r.res.filter((x) => !x.verified)).toEqual([]);
   });
+  it('ślad zgrubny: cztery pomiary na cały zjazd wystarczą, jeśli wysokość wyraźnie spada; bez spadku nie', async () => {
+    const at = DAY - 60 * 86400_000, mk = (t0: number, alts: number[]): GpsPoint[] => alts.map((alt, i) => ({ t: t0 + i * 17_000, lat: 49.3834, lon: 20.0819, alt, acc: 429 + i * 400, spd: null, hdg: null, baro: null }));
+    const one = async (t0: number, alts: number[]) => { const p = mk(t0, alts); return (await sync(await user('Kilka'), p, { runs: [{ start: p[0].t, end: p[p.length - 1].t }] })).res[0]; };
+    const ok = await one(at, [907, 825, 788, 763]); expect(ok.verified).toBe(true); expect(ok.flags).toEqual(['approx']); expect(Number(ok.distance_m)).toBeGreaterThan(500);
+    expect((await one(at, [800, 801, 800, 799])).verified).toBe(false); expect((await one(at, [907, 763])).verified).toBe(false);
+  });
   it('ślad zgrubny: serwer uznaje zjazdy po spadku wysokości i liczy to samo co aplikacja', async () => {
     const u = await user('Zgrubny'), p = degrade(simulateDay(bialka, DAY - 40 * 86400_000, 5, { seed: 7, skill: 0.5 }).points, 7), { res, a } = await sync(u, p);
     const by = [...a.runs].sort((x, y) => x.start - y.start); expect(res.length).toBe(by.length); expect(res.length).toBeGreaterThanOrEqual(4);
