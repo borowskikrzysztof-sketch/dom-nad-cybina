@@ -19,9 +19,11 @@ type V = 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'tiny' | 'num';
 const VAR = { h1: [28, F.bold], h2: [20, F.bold], h3: [16.5, F.semi], body: [15.5, F.medium], small: [13.5, F.medium], tiny: [12, F.medium], num: [28, F.black] } as const;
 export function T({ v = 'body', color, style, ...p }: TextProps & { v?: V; color?: string }) { const t = useTheme(); return <Text maxFontSizeMultiplier={1.25} {...p} style={[{ fontSize: VAR[v][0], fontFamily: VAR[v][1], color: color ?? t.text, letterSpacing: v === 'num' || v === 'h1' ? -0.6 : -0.1 }, style]} />; }
 
+/** Tylko w przeglądarce: w telefonie silnik układu (Yoga w trybie zgodności React Native) rozdyma takie pole w wyśrodkowanej kolumnie do tysięcy punktów i wypycha resztę ekranu. */
+const FILL: ViewStyle | undefined = Platform.OS === 'web' ? { flexGrow: 1 } : undefined;
 export function Press({ children, style, onPress, feel = 'light', ...p }: Omit<PressableProps, 'style' | 'children'> & { children?: ReactNode; style?: StyleProp<ViewStyle>; feel?: 'light' | 'medium' }) {
   const s = useSharedValue(1), a = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
-  return <Animated.View style={[a, p.disabled ? { opacity: 0.5 } : null, style]}><Pressable accessibilityRole="button" hitSlop={6} {...p} onPressIn={() => { s.value = withTiming(0.965, { duration: 90 }); }} onPressOut={() => { s.value = withSpring(1, { damping: 14, stiffness: 260 }); }} onPress={(e) => { haptic(feel); onPress?.(e); }} style={{ flexGrow: 1 }}>{children}</Pressable></Animated.View>;
+  return <Animated.View style={[a, p.disabled ? { opacity: 0.5 } : null, style]}><Pressable accessibilityRole="button" hitSlop={6} {...p} onPressIn={() => { s.value = withTiming(0.965, { duration: 90 }); }} onPressOut={() => { s.value = withSpring(1, { damping: 14, stiffness: 260 }); }} onPress={(e) => { haptic(feel); onPress?.(e); }} style={FILL}>{children}</Pressable></Animated.View>;
 }
 /** Karta z lodowego szkła. */
 export function Card({ children, style, pad = 14, radius = R.card, tint }: { children?: ReactNode; style?: StyleProp<ViewStyle>; pad?: number; radius?: number; tint?: [string, string] }) {
