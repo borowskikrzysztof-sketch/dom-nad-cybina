@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { DemoBackend, ME } from '../../src/data/demoBackend';
+import { hasOverlap, pullServer } from '../../src/data/added';
 import { backoff, syncAll } from '../../src/data/sync';
 import { MemoryStore, SqlStore, type LocalStore, type Sql } from '../../src/data/store';
 import type { Backend } from '../../src/data/backend';
@@ -58,4 +59,18 @@ it('tryb demo: spójne dane, dwa rankingi, żadnych prawdziwych identyfikatorów
   const tr = (await d.trips(g))[0]; expect((await d.ranking(g, { scope: 'trip', tripId: tr.id })).distance).toHaveLength(4);
   expect((await d.live(g)).length).toBe(3); expect((await d.members(g)).every((m) => m.userId.startsWith('demo-'))).toBe(true);
   await d.setSharing(g, false); await d.publishLocation({ lat: 1, lon: 1 }); expect((await d.live(g)).some((l) => l.userId === ME)).toBe(false);
+});
+describe('zjazdy dopisane na serwerze, gdy aplikacja jest otwarta', () => {
+  const T = Date.now() - 3600_000, watch = (km: number): Run[] => an.runs.map((r, i) => ({ ...r, id: `w${i}`, sessionId: 'w', start: T + i * 600_000, end: T + i * 600_000 + 60_000, distance: km, resortId: 'bialka', verified: true, flags: ['added', 'watch'] }));
+  const gps = watch(1).map((r, i) => ({ ...r, id: `g${i}`, sessionId: 's1', verified: null, flags: [] as string[] })), W = { ...sess('w'), synced: true };
+  it('odrzucone jako duplikat z GPS ustępują zjazdom z zegarka, a poprawki na serwerze dochodzą', async () => {
+    const s = new MemoryStore(); await fill(s); await s.replaceRuns('s1', gps); let km = 500, asked: string[] = [];
+    const b = api({ syncSession: async (_s, _p, r) => r.map((x) => ({ id: x.id, verified: false, flags: ['overlap'] })) as any, pullHistory: async (k) => { asked = k; return k.includes('w') ? [] : [{ session: W, runs: watch(km), points: [] }]; } });
+    await syncAll(s, b, ctx); expect(await hasOverlap(s)).toBe(true);
+    expect(await pullServer(b, s)).toBe(true); expect((await s.runs()).map((r) => r.id).sort()).toEqual(['w0', 'w1', 'w2']); expect(await hasOverlap(s)).toBe(false); expect((await s.points('s1')).length).toBe(day.length);
+    expect(await pullServer(b, s)).toBe(false); expect(asked).toEqual(['s1']); km = 700; expect(await pullServer(b, s)).toBe(true); expect((await s.runs()).every((r) => r.distance === 700)).toBe(true);
+  });
+  it('jazda usunięta w telefonie bez sieci nie wraca', async () => {
+    const s = new MemoryStore(); await s.enqueue('session-delete', 'w', {}); expect(await pullServer(api({ pullHistory: async () => [{ session: W, runs: watch(1), points: [] }] }), s)).toBe(false); expect(await s.sessions()).toHaveLength(0);
+  });
 });

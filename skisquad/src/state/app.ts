@@ -1,4 +1,4 @@
-import { dropCovered } from '../data/added';
+import { hasOverlap, pullServer } from '../data/added';
 import { randomUUID } from 'expo-crypto';
 import { Appearance } from 'react-native';
 import { create } from 'zustand';
@@ -54,12 +54,13 @@ export async function enterDemo() { const store = await openStore('demo'), b = a
 export async function enterLive(userId: string) {
   const store = await openStore(userId), b = new SupabaseBackend(userId);
   await (await openStore('device')).set('mode', 'live'); await activate(b, store);
-  sync().catch(() => {}); restoreHistory(b, store).catch(() => {});
+  sync().catch(() => {}); refreshHistory(true).catch(() => {});
 }
-/** Nowy telefon: dociąga historię z serwera do lokalnej bazy. */
-async function restoreHistory(b: Backend, store: LocalStore) {
-  const got = await b.pullHistory((await store.sessions()).map((s) => s.id)); if (!got.length) return;
-  for (const h of got) { await store.addPoints(h.session.id, h.points); await store.saveSession(h.session); await store.replaceRuns(h.session.id, h.runs); } await dropCovered(store); bump();
+let pulling: Promise<void> | null = null, pulledAt = 0;
+/** Dociąga historię z serwera: nowy telefon, jazda z innego urządzenia, zjazdy dopisane z zegarka. */
+export function refreshHistory(force = false): Promise<void> {
+  const { backend, store } = get(); if (backend?.mode !== 'live' || !store) return Promise.resolve(); if (pulling) return pulling; if (!force && Date.now() - pulledAt < 60_000) return Promise.resolve();
+  return (pulling = pullServer(backend, store).then((c) => { pulledAt = Date.now(); if (c && get().store === store) bump(); }).finally(() => { pulling = null; }));
 }
 export async function leave(signOut = false) {
   const b = get().backend; const dev = await openStore('device');
@@ -79,6 +80,6 @@ function applyTheme() { const t = get().settings.theme; try { Appearance.setColo
 export async function sync(force = false) {
   const { backend, store } = get(); if (!backend || !store || get().sync.busy) return;
   set((s) => ({ sync: { ...s.sync, busy: true } }));
-  try { const r = await syncAll(store, backend, resortById, force); set({ sync: { ...r, busy: false, at: Date.now() } }); if (r.sent) bump(); }
+  try { const r = await syncAll(store, backend, resortById, force); set({ sync: { ...r, busy: false, at: Date.now() } }); if (r.sent) { bump(); if (await hasOverlap(store)) refreshHistory(true).catch(() => {}); } }
   catch { set((s) => ({ sync: { ...s.sync, busy: false } })); }
 }

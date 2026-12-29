@@ -16,7 +16,7 @@ import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '@/services/push';
-import { boot, sync, useApp } from '@/state/app';
+import { boot, refreshHistory, sync, useApp } from '@/state/app';
 import { trackerRefresh } from '@/services/tracker';
 import { reanalyzeSaved, restore } from '@/tracking/recorder';
 import { RecoverSheet } from '@/ui/RecoverSheet';
@@ -38,7 +38,7 @@ export default function Root() {
   }, [phase]);
   useEffect(() => {
     // synchronizacja: po powrocie sieci, po powrocie do aplikacji i co minutę na pierwszym planie
-    const a = AppState.addEventListener('change', (s) => { if (s === 'active') sync().catch(() => {}); }), n = Network.addNetworkStateListener((e) => { if (e.isInternetReachable) sync(true).catch(() => {}); }), i = setInterval(() => { if (useApp.getState().sync.left) sync().catch(() => {}); }, 60_000);
+    const a = AppState.addEventListener('change', (s) => { if (s === 'active') { sync().catch(() => {}); refreshHistory().catch(() => {}); } }), n = Network.addNetworkStateListener((e) => { if (e.isInternetReachable) sync(true).catch(() => {}); }), i = setInterval(() => { if (useApp.getState().sync.left) sync().catch(() => {}); }, 60_000);
     const go = (d: any) => { const u = d?.url ?? (d?.trip_id ? `/wyjazd/${d.trip_id}` : d?.lat ? '/mapa' : d?.group_id ? `/ekipa/${d.group_id}` : null); if (u) router.push(u); };
     const r = Platform.OS === 'web' ? null : Notifications.addNotificationResponseReceivedListener((e) => go(e.notification.request.content.data));
     return () => { a.remove(); n.remove(); clearInterval(i); r?.remove(); };

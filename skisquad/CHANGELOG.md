@@ -11,6 +11,7 @@
 - Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: telefony, które zawieszają wysokość na cały zjazd, liczą zjazdy z wysokości na mapie tras. Wcześniejsze jazdy przeliczą się same.
+- Zjazdy dopisane na koncie (np. z zegarka) pojawiają się po powrocie do aplikacji, bez zamykania jej. Wcześniej ekran Start mógł pokazać 0 zjazdów.
 - Nowe zdjęcie Tatr zrobione przez ekipę na ekranie logowania i grafice podsumowania.
 - Prędkość maksymalna liczy się także wtedy, gdy Overland zapisuje pozycję co 5 sekund.
 - Ekran Start ostrzega, gdy Overland zapisuje pozycję bez GPS. Nieznana prędkość to „–”, a nie 0,0.
