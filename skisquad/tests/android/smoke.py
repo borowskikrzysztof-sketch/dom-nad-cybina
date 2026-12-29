@@ -78,6 +78,19 @@ def root(limit=60):
         if sh('id -u', check=False).strip() == '0': return
     raise RuntimeError(f'emulator nie dał uprawnień root: {err[:300]}')
 
+def screens():
+    """Ekrany otwierane z innych ekranów: najpierw element, który ma być widoczny od razu, potem ostatni po przewinięciu.
+    Rozciągnięta karta potrafi wypchnąć całą resztę poza ekran, a sam tytuł tego nie wykryje."""
+    bad = []
+    for path, first, last in [('ekipa/demo-ekipa', '^Zaproś$', 'Opuść ekipę'), ('ekipy', 'Ekipa ICE', 'Zeskanuj kod QR'), ('uczestnik/demo-patrycja', 'Wszystko', 'Dystans'),
+                              ('profil-edycja', 'Zmień zdjęcie', '^Zapisz$'), ('wyjazdy', 'Białka Tatrzańska', 'Nowy wyjazd'), ('wyjazd/demo-wyjazd', 'Uczestnicy', 'Podsumowanie wyjazdu'),
+                              ('skipassy', 'Portfel', 'Dodaj skipass'), ('osrodek', 'odcinków tras', 'Wszystkie ośrodki'), ('powiadomienia', 'Miejsce spotkania', 'Miejsce spotkania')]:
+        link(path)
+        try: find(first, 25); shot('10-' + path.replace('/', '-')); find(last, 40, scroll=True); alive()
+        except AssertionError as e: shot('10-' + path.replace('/', '-') + '-blad'); bad.append(f'{path}: {str(e)[:350]}')
+    assert not bad, 'ekrany z ukrytą treścią: ' + ' || '.join(bad)
+    say('ekipa, wyjazdy, profil uczestnika i pozostałe ekrany pokazują całą treść')
+
 system0 = None
 def procs(): return sh('echo system=$(pidof system_server) gms=$(pidof com.google.android.gms.persistent) app=$(pidof '+PKG+')').strip()
 def main(apk):
@@ -91,6 +104,7 @@ def main(apk):
     find('^Zaloguj się$', 120); tap('Uruchom tryb demo', scroll=True)
     start = find('^Rozpocznij jazdę$'); shot('01-start'); say('aplikacja uruchamia się, tryb demo działa')
 
+    screens()
     link('ustawienia'); switch_on('Używaj prawdziwego GPS'); shot('04-ustawienia')
     pts = json.load(open(os.path.join(os.path.dirname(__file__), 'trasa.json')))
     fix(pts[0]); link(''); began = int(time.time() * 1000); tap('^Rozpocznij jazdę$'); time.sleep(4)
