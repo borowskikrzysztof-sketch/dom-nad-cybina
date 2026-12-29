@@ -1,5 +1,6 @@
 import { dist, MAX_PLAUSIBLE } from './geo';
-import type { GpsPoint } from './types';
+import { terrain } from './terrain';
+import type { GpsPoint, Resort } from './types';
 
 export type RejectReason = 'order' | 'accuracy' | 'invalid' | 'jump' | 'mock';
 export const MAX_ACC = 40;
@@ -113,9 +114,38 @@ function stuckValues(p: readonly GpsPoint[]): Set<number> {
   }
   return new Set([...jump].filter((h) => n.get(h)! >= 4));
 }
-export const hasStuckAltitude = (p: readonly GpsPoint[]) => stuckValues(p).size > 0;
+type Ctx = Pick<Resort, 'pistes' | 'lifts' | 'bbox'> | null;
+/** Teren, na którym telefon musiałby zmienić wysokość co najmniej o tyle, a podaje wciąż tę samą. */
+const FROZEN_M = 20;
+/**
+ * Wysokość zamrożona albo zerowa: telefon jedzie (GPS i prędkość są dobre), a wysokość stoi w miejscu, choć mapa tras mówi o wyraźnym spadku lub wjeździe.
+ * Takiej nie da się odgadnąć z sąsiednich pomiarów, bo potrafi trwać cały zjazd.
+ */
+function frozen(p: readonly GpsPoint[], ctx: Ctx): boolean {
+  if (!ctx) return false; const g = terrain(ctx); let v: number | null = null, lo = 0, hi = 0, n = 0;
+  for (const q of p) {
+    if (q.alt == null || q.acc > MAX_ACC) continue; const h = g.at(q); if (h == null) continue;
+    if (q.alt === 0 && h > 100) return true;
+    if (q.alt !== v) { v = q.alt; lo = hi = h; n = 1; continue; }
+    lo = Math.min(lo, h); hi = Math.max(hi, h); if (++n >= 5 && hi - lo >= FROZEN_M) return true;
+  }
+  return false;
+}
+export const hasStuckAltitude = (p: readonly GpsPoint[], ctx: Ctx = null) => stuckValues(p).size > 0 || frozen(p, ctx);
+/** Cały ślad na wysokościach z mapy: mieszanie ich z odczytami telefonu dawałoby sztuczne uskoki. Poza trasami prosta między znanymi punktami. */
+function fromTerrain(p: readonly GpsPoint[], ctx: NonNullable<Ctx>): GpsPoint[] {
+  const g = terrain(ctx), out = p.map((q) => ({ ...q, alt: q.acc <= MAX_ACC ? g.at(q) : null, baro: null })); let a = -1;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].alt == null) continue;
+    if (a >= 0 && out[i].t - out[a].t <= 600_000) for (let k = a + 1; k < i; k++) out[k].alt = out[a].alt! + ((out[i].alt! - out[a].alt!) * (p[k].t - p[a].t)) / (p[i].t - p[a].t);
+    a = i;
+  }
+  for (const q of out) if (q.alt != null) q.alt = Math.round(q.alt * 10) / 10;
+  return out;
+}
 /** Część telefonów z Androidem (np. Redmi) wplata między dobre odczyty starą wysokość. Zastępujemy ją prostą między dobrymi pomiarami. */
-export function repairAltitude(p: readonly GpsPoint[]): readonly GpsPoint[] {
+export function repairAltitude(p: readonly GpsPoint[], ctx: Ctx = null): readonly GpsPoint[] {
+  if (frozen(p, ctx)) return fromTerrain(p, ctx!);
   const bad = stuckValues(p); if (!bad.size) return p;
   const out = p.map((q) => (q.alt != null && bad.has(q.alt) ? { ...q, alt: null as number | null } : q)); let a = -1;
   for (let i = 0; i < out.length; i++) {

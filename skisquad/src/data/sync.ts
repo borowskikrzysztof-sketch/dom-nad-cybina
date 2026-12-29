@@ -36,7 +36,7 @@ async function run(store: LocalStore, backend: Backend, ctxFor: (id: string | nu
 async function syncOne(store: LocalStore, backend: Backend, id: string, ctxFor: (id: string | null) => MapContext) {
   const s = await store.session(id);
   if (!s || s.status !== 'finished') return;
-  const pts = repairAltitude(await store.points(id)), a = analyze(pts, ctxFor(s.resortId), s.overrides);
+  const ctx = ctxFor(s.resortId), pts = repairAltitude(await store.points(id), ctx), a = analyze(pts, ctx, s.overrides);
   const local = (await store.runs()).filter((r) => r.sessionId === id);
   const res = await backend.syncSession(s, thinForUpload(pts, a.segments), local, a.segments);
   const by = new Map(res.map((r) => [r.id, r]));

@@ -11,7 +11,7 @@ import { hasStuckAltitude } from '../core/filter';
 import { uncovered } from '../data/added';
 import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
-import { pressureToAltitude } from '../core/geo';
+import { dist, pressureToAltitude } from '../core/geo';
 import { fromGpx } from '../core/gpx';
 import { simulateDay } from '../core/simulator';
 import type { Activity, GpsPoint, Override, Run, Segment, Session } from '../core/types';
@@ -210,6 +210,8 @@ export async function resume() {
   const n: Session = { ...s, status: 'recording', pauses: s.pauses.map(([a, b]) => [a, b ?? Date.now()]) }; await store.saveSession(n); set({ session: n, status: 'recording' }); await startSource(n.resortId); presence(Date.now(), true);
 }
 function reset() { engine = null; set({ status: 'idle', session: null, live: null, simulated: false }); }
+/** Przerwy, w których telefon przestał podawać pozycję, choć narciarz przejechał kawałek – zwykle oszczędzanie baterii. */
+export const signalGaps = (p: readonly GpsPoint[]) => p.filter((q, i) => i > 0 && q.t - p[i - 1].t > 90_000 && dist(p[i - 1], q) > 150).length;
 export async function finish(): Promise<string | null> {
   const s = get().session; if (!s || !engine || !store) return null; set({ busy: true });
   try {
@@ -251,8 +253,8 @@ let redo: Promise<number> | null = null;
 /** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny i zawieszoną wysokość. Ręcznych poprawek nie rusza. */
 export const reanalyzeSaved = () => (redo ??= reanalyze().finally(() => { redo = null; }));
 async function reanalyze(): Promise<number> {
-  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v2'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
-  for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p) || hasStuckAltitude(p)) { await persist(s, st, p); n++; } }
+  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v3'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
+  for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p) || hasStuckAltitude(p, resortById(s.resortId))) { await persist(s, st, p); n++; } }
   await st.set(KEY, true); if (n) { bump(); sync().catch(() => {}); } return n;
 }
 /** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */

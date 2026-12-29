@@ -21,3 +21,5 @@ export function degrade(p: readonly GpsPoint[], seed = 1): GpsPoint[] {
 }
 /** Redmi: co kilka minut przez 40 s zamiast wysokości wraca jedna i ta sama stara wartość. */
 export const stuckAltitude = (p: readonly GpsPoint[], h = 640.4): GpsPoint[] => p.map((q) => ((q.t - p[0].t) / 1000 % 190 < 40 ? { ...q, alt: h } : q));
+/** Android: wysokość stoi w miejscu przez cały zjazd i część wjazdu, a zmienia się tylko skokiem co kilka minut. */
+export const frozenAltitude = (p: readonly GpsPoint[], everyS = 420): GpsPoint[] => { let h = p[0].alt, k = -1; return p.map((q) => { const n = Math.floor((q.t - p[0].t) / 1000 / everyS); if (n !== k) { k = n; h = q.alt; } return { ...q, alt: h, baro: null }; }); };

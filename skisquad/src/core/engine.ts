@@ -48,7 +48,7 @@ export class TrackEngine {
   private compute() {
     if (!this.points.length) return;
     this.lastCompute = this.points[this.points.length - 1].t;
-    const p = repairAltitude(this.points.slice(this.tailFrom));
+    const p = repairAltitude(this.points.slice(this.tailFrom), this.ctx);
     this.tail = classify(p, this.ctx);
     // odcinek jest „zamknięty", gdy po nim trwa już inny, dostatecznie długi (zjazd: dłużej niż okno scalania)
     const now = this.lastCompute;
@@ -80,7 +80,7 @@ export class TrackEngine {
 }
 
 export function analyze(raw: readonly GpsPoint[], ctx: MapContext, overrides: readonly Override[] = [], pausedMs = 0) {
-  const points = repairAltitude(raw);
+  const points = repairAltitude(raw, ctx);
   // ślad z zewnątrz (Overland, GPX) nie przeszedł przez filtr na żywo: pozycje z Wi-Fi i nadajników udawałyby ruch
   const hours = coarseHours(points), coarse = hours.size > 0, good = coarse ? finePoints(points, hours) : points, fine = classify(good, ctx);
   const segments = applyOverrides(coarse ? mergeCoarse(fine, points, hours) : fine, overrides);

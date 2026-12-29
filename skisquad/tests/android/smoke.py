@@ -159,6 +159,18 @@ def main(apk):
     say(f"zapisane zjazdy: {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, maks. ' + str(round(r['maxSpeed'] * 3.6, 1)) + ' km/h' for r in runs)}")
     if len(runs) != 1: print('POMIARY', json.dumps(db('select t,lat,lon,alt,acc,spd,baro from points where session_id=? order by t', sid)), flush=True)
     assert len(runs) == 1, 'zła liczba zjazdów'
+    # druga, krótka jazda jak na Redmi: GPS i prędkość dobre, a wysokość przez cały zjazd stoi w miejscu
+    link('jazda'); find('Zapisane dzisiaj', 30); shot('08-zapisane-dzisiaj'); began = int(time.time() * 1000); flat = [[*p[:3], pts[0][3], *p[4:]] for p in pts]
+    fix(flat[0]); tap('^Rozpocznij jazdę$'); time.sleep(4); drive([[i, *flat[0][1:]] for i in range(5)]); drive(flat); time.sleep(3)
+    sid2 = db("select id from sessions where id not like 'demo-h%' and started_at>? order by started_at desc limit 1", began - 2000)[0][0]; assert sid2 != sid
+    sh(f'input swipe {hold[0]} {hold[1]} {hold[0]} {hold[1]} 1800')
+    for _ in range(20):
+        time.sleep(1); s = json.loads(db('select json from sessions where id=?', sid2)[0][0])
+        if s['status'] == 'finished': break
+    shot('09-zamrozona-wysokosc'); assert s['status'] == 'finished', 'druga jazda nie została zapisana'
+    alts = {round(r[0]) for r in db('select alt from points where session_id=? and alt is not null', sid2)}; runs = [json.loads(r[0]) for r in db('select json from runs where session_id=?', sid2)]
+    say(f"wysokość zamrożona ({len(alts)} różnych wartości): zapisane zjazdy {len(runs)} (oczekiwany 1), {', '.join(str(round(r['distance'])) + ' m, spadek ' + str(round(r['drop'])) + ' m' for r in runs)}")
+    assert len(alts) <= 3 and len(runs) == 1, 'zjazd z zamrożoną wysokością zginął'
     link('ustawienia'); find('Laboratorium GPS'); alive()
 
     for path, rx in [('mapa', 'Ekipa na stoku'), ('ranking', 'Maksymalna prędkość'), ('profil', 'Krzysztof'), ('historia', 'zjazd'), ('osiagniecia', 'Pierwszy zjazd'), ('symulator', 'Uruchom symulację')]:

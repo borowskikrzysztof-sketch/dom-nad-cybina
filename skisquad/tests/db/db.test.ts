@@ -3,11 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyze } from '../../src/core/engine';
-import { filterPoints } from '../../src/core/filter';
+import { filterPoints, repairAltitude } from '../../src/core/filter';
 import { GpsSimulator, simulateDay } from '../../src/core/simulator';
 import { thinForUpload } from '../../src/core/stats';
 import type { GpsPoint } from '../../src/core/types';
-import { degrade, bialka, road } from '../core/helpers';
+import { degrade, bialka, road, frozenAltitude } from '../core/helpers';
 
 const url = process.env.TEST_DATABASE_URL;
 const root = new URL('../../supabase/migrations/', import.meta.url);
@@ -59,6 +59,10 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
   });
   afterAll(async () => { await pool?.end(); await admin?.end(); });
 
+  it('zjazdy z telefonu z zamrożoną wysokością przechodzą weryfikację na wysokościach z mapy', async () => {
+    const u = await user('Zamrożony'), raw = frozenAltitude(day(77, 4)), n = analyze(day(77, 4), bialka).runs.length, r = await sync(u, [...repairAltitude(raw, bialka)]);
+    expect(r.res).toHaveLength(n); expect(r.res.filter((x) => !x.verified)).toEqual([]);
+  });
   it('ślad zgrubny: serwer uznaje zjazdy po spadku wysokości i liczy to samo co aplikacja', async () => {
     const u = await user('Zgrubny'), p = degrade(simulateDay(bialka, DAY - 40 * 86400_000, 5, { seed: 7, skill: 0.5 }).points, 7), { res, a } = await sync(u, p);
     const by = [...a.runs].sort((x, y) => x.start - y.start); expect(res.length).toBe(by.length); expect(res.length).toBeGreaterThanOrEqual(4);
