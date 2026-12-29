@@ -7,7 +7,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { aggregate } from '@/core/achievements';
-import { addDays, date, dateRange, dayKey, km, num, parseDay, runsWord, seasonLabel, seasonOf, seasonRange, speed } from '@/core/format';
+import { addDays, date, dateRange, dayKey, km, num, parseDay, runsWord, seasonLabel, seasonOf, seasonRange, topSpeed } from '@/core/format';
 import { bboxOf, linePath, makeFlatProjector } from '@/core/projection';
 import { useLocal, useQuery } from '@/data/query';
 import { resortName } from '@/services/resorts';
@@ -31,6 +31,6 @@ export default function Podsumowanie() {
       <View style={{ flex: 1, padding: 22 * u, paddingTop: 40 * u, paddingBottom: 34 * u }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 * u }}><Logo size={17 * u} /><T style={{ color: '#fff', fontFamily: F.italic, fontSize: 19 * u }}>SkiSquad</T>{demo ? <T style={{ color: '#3A2A00', backgroundColor: '#FFC933', fontFamily: F.black, fontSize: 9 * u, paddingHorizontal: 6 * u, paddingVertical: 2 * u, borderRadius: 8 * u, overflow: 'hidden' }}>DEMO</T> : null}</View>
         <T numberOfLines={2} style={{ color: '#fff', fontFamily: F.serif, fontSize: 31 * u, lineHeight: 36 * u, marginTop: 16 * u }}>{title}</T><T style={{ color: '#E2F3FD', fontFamily: F.semi, fontSize: 13.5 * u, marginTop: 4 * u }}>{sub} · {resortName(runs[0].resortId)}</T>
         <View style={{ flex: 1, justifyContent: 'center' }}>{P ? <Svg width={W - 40 * u} height={185 * u}>{speedRuns(track!).map((r, i) => <Path key={i} d={linePath(r.pts.map((p) => P.project(p.lat, p.lon)))} stroke="#fff" strokeOpacity={0.9} strokeWidth={3.2 * u} fill="none" strokeLinecap="round" strokeLinejoin="round" />)}</Svg> : null}</View>
-        <View style={{ gap: 14 * u }}><View style={{ flexDirection: 'row' }}>{big(km(s.distance), 'km', 'dystans')}{big(String(s.runs), '', runsWord(s.runs))}</View><View style={{ flexDirection: 'row' }}>{big(num(s.drop, 0), 'm', 'w dół')}{showSpeed ? big(speed(s.maxSpeed), 'km/h', 'maks. prędkość') : big(String(s.days), '', s.days === 1 ? 'dzień' : 'dni')}</View><T style={{ color: '#CBE6F7', fontSize: 12.5 * u }}>{name}</T></View></View></View></View>
+        <View style={{ gap: 14 * u }}><View style={{ flexDirection: 'row' }}>{big(km(s.distance), 'km', 'dystans')}{big(String(s.runs), '', runsWord(s.runs))}</View><View style={{ flexDirection: 'row' }}>{big(num(s.drop, 0), 'm', 'w dół')}{showSpeed ? big(topSpeed(s.maxSpeed, s.runs), 'km/h', 'maks. prędkość') : big(String(s.days), '', s.days === 1 ? 'dzień' : 'dni')}</View><T style={{ color: '#CBE6F7', fontSize: 12.5 * u }}>{name}</T></View></View></View></View>
     <Row title="Pokaż prędkość" right={<Toggle label="Pokaż prędkość" on={showSpeed} onChange={setShow} />} /><Button title="Udostępnij grafikę" icon="share" onPress={share} /><T v="tiny" color={t.soft} style={{ textAlign: 'center' }}>Format Stories 1080 × 1920. Grafika nie zawiera współrzędnych; kształt trasy nie ma podkładu mapy.</T></>}</Screen>;
 }

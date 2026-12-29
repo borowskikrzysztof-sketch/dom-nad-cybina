@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { chunks } from '../core/chunks';
-import { isCoarse } from '../core/coarse';
+import { recentPoor } from '../core/coarse';
 import type { GpsPoint } from '../core/types';
 import { api, plError, supabase } from '../data/supabase';
 import { nearestResort, RESORTS } from './resorts';
@@ -60,7 +60,7 @@ async function run(now: boolean) {
       if (prev?.endedAt && prev.startedAt <= part[0].t && part[0].t - prev.endedAt < GAP) { runs += await extendSession(prev.id, part); sessions++; }
       else if (part.length >= 20 && resortOf(part)) { const r = await importPoints(part, null); await store.set(LAST, r.id); runs += r.runs; sessions++; }
     }
-    if (p.length >= 60) await store.set(POOR, isCoarse(p));
+    const bad = recentPoor(p); if (bad !== null) await store.set(POOR, bad);
     // kasujemy dopiero po zapisaniu na urządzeniu; +1 ms, bo baza trzyma mikrosekundy
     await rpc('tracker_ack', { p_from: new Date(from).toISOString(), p_to: new Date(to + 1).toISOString() });
   }

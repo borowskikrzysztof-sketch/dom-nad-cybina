@@ -11,6 +11,7 @@
 - Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: telefony, które zawieszają wysokość na cały zjazd, liczą zjazdy z wysokości na mapie tras. Wcześniejsze jazdy przeliczą się same.
+- Ekran Start ostrzega, gdy Overland zapisuje pozycję bez GPS. Nieznana prędkość to „–”, a nie 0,0.
 - Po „Zakończ” widać, co się zapisało, a na ekranie Jazda jest suma z dzisiaj. Android ostrzega, gdy oszczędzanie baterii przerywało GPS.
 - Android: ekran ekipy pokazuje całą treść (wcześniej karta ze zdjęciem zasłaniała resztę).
 - Zjazdy z treningu Apple Watch: własny opis, a zjazdy z GPS z tych samych godzin nie liczą się podwójnie.

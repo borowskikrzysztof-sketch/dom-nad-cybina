@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { analyze } from '../../src/core/engine';
-import { descents, isCoarse } from '../../src/core/coarse';
+import { topSpeed } from '../../src/core/format';
+import { descents, isCoarse, recentPoor } from '../../src/core/coarse';
 import { simulateDay } from '../../src/core/simulator';
 import type { GpsPoint } from '../../src/core/types';
 import { bialka, degrade, T0 } from './helpers';
@@ -23,4 +24,9 @@ test('noc w domu z dobrą pozycją nie ukrywa kiepskiego GPS na stoku', () => {
   const p = degrade(simulateDay(bialka, T0, 5, { seed: 7, skill: 0.5 }).points, 7), f = { ...p[0], acc: 6, spd: 0 };
   const night = Array.from({ length: 20000 }, (_, i): GpsPoint => ({ ...f, t: T0 - 3600_000 - (20000 - i) * 1000 }));
   expect(isCoarse([...night, ...p])).toBe(true); expect(analyze([...night, ...p], bialka).runs.length).toBe(analyze(p, bialka).runs.length);
+});
+test('ostrzeżenie o Overland bez GPS: pojawia się od razu i znika po poprawie ustawień', () => {
+  const at = (n: number, acc: number) => Array.from({ length: n }, (_, i) => ({ t: T0 + i * 6000, lat: 49.38, lon: 20.08, alt: 800, acc, spd: null, hdg: null, baro: null }));
+  expect(recentPoor(at(5, 300))).toBe(null); expect(recentPoor(at(12, 300))).toBe(true); expect(recentPoor([...at(100, 300), ...at(20, 5)])).toBe(false);
+  expect(topSpeed(0, 2)).toBe('–'); expect(topSpeed(0, 0)).toBe('0,0'); expect(topSpeed(10, 2)).toBe('36,0');
 });

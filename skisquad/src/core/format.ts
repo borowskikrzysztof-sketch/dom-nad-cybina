@@ -5,6 +5,8 @@ export const num = (v: number, d = 1) => {
   return (v < 0 && Number(v.toFixed(d)) !== 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+$)/g, ' ') + (f ? ',' + f : '');
 };
 export const speed = (ms: number, d = 1) => num(ms * 3.6, d);
+/** Prędkość maksymalna zapisanych zjazdów. Zero przy zjazdach znaczy, że telefon nie podał prędkości, a nie że ktoś stał. */
+export const topSpeed = (ms: number, runs: number) => (runs && !ms ? '–' : speed(ms));
 export const km = (m: number, d = 1) => num(m / 1000, d);
 export const metersLabel = (m: number) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${km(m)} km`);
 export const clock = (s: number) => { s = Math.max(0, Math.floor(s)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };

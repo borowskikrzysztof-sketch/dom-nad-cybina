@@ -15,6 +15,8 @@ export function coarseHours(p: readonly GpsPoint[]): Set<number> {
   return new Set([...n].filter(([, [all, bad]]) => all >= 20 && bad > all * COARSE_SHARE).map(([k]) => k));
 }
 export const isCoarse = (p: readonly GpsPoint[]) => coarseHours(p).size > 0;
+/** Czy najnowsze pomiary są z Wi-Fi i nadajników zamiast z GPS. null: za mało danych, żeby ocenić. */
+export const recentPoor = (p: readonly GpsPoint[]): boolean | null => { const q = p.slice(-20); return q.length < 10 ? null : q.filter((x) => x.acc > MAX_ACC).length >= q.length * 0.4; };
 /** Punkty do zwykłej analizy: w zgrubnych godzinach tylko te z GPS. */
 export const finePoints = (p: readonly GpsPoint[], hours: Set<number>) => p.filter((q) => q.acc <= MAX_ACC || !hours.has(hour(q.t)));
 
