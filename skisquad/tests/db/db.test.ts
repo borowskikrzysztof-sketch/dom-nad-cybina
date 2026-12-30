@@ -69,6 +69,12 @@ describe.skipIf(!url)('backend (prawdziwy PostgreSQL)', () => {
     const ok = await one(at, [907, 825, 788, 763]); expect(ok.verified).toBe(true); expect(ok.flags).toEqual(['approx']); expect(Number(ok.distance_m)).toBeGreaterThan(500);
     expect((await one(at, [800, 801, 800, 799])).verified).toBe(false); expect((await one(at, [907, 763])).verified).toBe(false);
   });
+  it('ślad zgrubny: chwile z dobrym GPS w trakcie nie robią z narciarza rakiety', async () => {
+    // trzy krótkie okna z sygnałem i długie przerwy między nimi: sama prędkość z sekund z sygnałem byłaby „za duża”
+    const at = DAY - 61 * 86400_000, rows: [number, number, number, number][] = [[0, 0, 898, 245], [11, 30, 629, 94], [12, 40, 874, 7], [13, 45, 879, 9], [15, 60, 878, 14], [42, 250, 846, 220], [56, 400, 841, 15], [57, 420, 824, 12], [59, 440, 822, 18], [64, 470, 820, 61], [66, 480, 815, 67], [88, 600, 769, 462], [97, 760, 760, 103], [98, 775, 743, 33]];
+    const p = rows.map(([s, m, alt, acc]): GpsPoint => ({ t: at + s * 1000, lat: 49.3847 + m / 111195, lon: 20.084, alt, acc, spd: acc < 20 ? 8 : null, hdg: null, baro: null }));
+    const r = (await sync(await user('Rakieta'), p, { runs: [{ start: p[0].t, end: p[p.length - 1].t }] })).res[0]; expect(r.flags).toEqual(['approx']); expect(r.verified).toBe(true); expect(Number(r.distance_m) / 98).toBeLessThan(20);
+  });
   it('Overland: ponowne połączenie nie zatyka kolejki punktami ze starym kodem, a wyłączony kod nie działa', async () => {
     const u = await user('Łączący'), create = () => as(u, async (q) => (await q('select tracker_create() c'))[0].c as string), t0 = Date.now() - 600_000; let n = 0;
     const loc = (code: string, t = t0 + ++n * 1000) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [20.09, 49.38] }, properties: { timestamp: iso(t), device_id: code, horizontal_accuracy: 5 } });

@@ -253,7 +253,7 @@ let redo: Promise<number> | null = null;
 /** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny i zawieszoną wysokość. Ręcznych poprawek nie rusza. */
 export const reanalyzeSaved = () => (redo ??= reanalyze().finally(() => { redo = null; }));
 async function reanalyze(): Promise<number> {
-  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v3'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
+  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v4'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
   for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p) || hasStuckAltitude(p, resortById(s.resortId))) { await persist(s, st, p); n++; } }
   await st.set(KEY, true); if (n) { bump(); sync().catch(() => {}); } return n;
 }

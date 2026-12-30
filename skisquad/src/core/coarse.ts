@@ -54,7 +54,10 @@ export function descents(p: readonly GpsPoint[]): [number, number][] {
     let y = a; while (y < b && (s[a].h - s[y].h < H * 0.8 || s[y].h > low(y) + 12)) y++;
     // początek: ostatnia chwila wysoko (na górze wysokość z Wi-Fi bywa zaniżona o kilkadziesiąt metrów), cofnięta do szczytu
     let x = a; for (let i = a; i < y; i++) if (s[i].h >= s[y].h + 0.6 * (s[a].h - s[y].h)) x = i;
-    while (x > a && s[x - 1].h > s[x].h + 3) x--;
+    // cofamy się do szczytu także przez krótkie wypłaszczenie (powtórzona wysokość z Wi-Fi)
+    for (let j = x - 1; j >= a && (j === x - 1 || s[x].t - s[j].t <= 45_000); j--) if (s[j].h > s[x].h + 3) x = j;
+    // fałszywy skok w górę tuż przed metą: za krótko na zjazd, więc początek to ostatnia chwila przy samym szczycie
+    if (s[y].t - s[x].t < MIN_S * 1000 || s[x].h - s[y].h < H) { const end = x; x = a; for (let i = a; i < end; i++) if (s[i].h >= s[a].h - 12) x = i; }
     const T = (s[y].t - s[x].t) / 1000; if (T >= MIN_S && T <= MAX_S && s[x].h - s[y].h >= H) out.push([s[x].t, s[y].t]);
   }
   return out;

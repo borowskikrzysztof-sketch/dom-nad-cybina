@@ -30,3 +30,13 @@ test('ostrzeżenie o Overland bez GPS: pojawia się od razu i znika po poprawie 
   expect(recentPoor(at(5, 300))).toBe(null); expect(recentPoor(at(12, 300))).toBe(true); expect(recentPoor([...at(100, 300), ...at(20, 5)])).toBe(false);
   expect(topSpeed(0, 2)).toBe('–'); expect(topSpeed(0, 0)).toBe('0,0'); expect(topSpeed(10, 2)).toBe('36,0');
 });
+const profil = (h: number[]) => h.map((alt, i): GpsPoint => ({ t: T0 + i * 15_000, lat: 49.385 + i * 1e-5, lon: 20.083, alt, acc: 90, spd: null, hdg: null, baro: null }));
+const wjazd = Array.from({ length: 24 }, (_, i) => 746 + i * 5);
+test('zjazd z powtórzoną lub skaczącą wysokością nadal jest rozpoznany, a jego początek to szczyt, nie skok w trakcie', () => {
+  for (const h of [[848, 819, 818, 819, 800, 780, 758, 746, 746, 746], [854, 854, 834, 812, 770, 831, 831, 746, 746, 746]]) {
+    const p = profil([...wjazd, 865, ...h]), d = descents(p); expect(d).toHaveLength(1); expect((d[0][0] - T0) / 15_000).toBeGreaterThanOrEqual(23); expect((d[0][0] - T0) / 15_000).toBeLessThanOrEqual(26);
+  }
+});
+test('wysokość 0 na początku śladu to brak odczytu, a nie zjazd na poziom morza', () => {
+  const p = profil([696, 697, 0, 0, 0, 700, 700, 701, 702, 703]).map((q, i) => ({ ...q, acc: i % 3 ? 40 : 58, lat: 49.3909 - i * 2e-4 })); expect(analyze(p, bialka).runs).toEqual([]);
+});
