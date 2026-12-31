@@ -19,7 +19,7 @@ import { KOTELNICA } from '../data/demoBackend';
 import { openStore } from '../data/openStore';
 import type { LocalStore } from '../data/store';
 import { nearestResort, resortById, RESORTS } from '../services/resorts';
-import { boot, bump, newId, sync, useApp } from '../state/app';
+import { followResort, boot, bump, newId, sync, useApp } from '../state/app';
 import { checkGps, requestGps, type GpsPermission } from './permissions';
 import { watchWeb } from './webGps';
 import { hidePresence, showPresence } from './presence';
@@ -45,7 +45,7 @@ if (Platform.OS !== 'web') TaskManager.defineTask<{ locations: Location.Location
   await boot(); if (!engine) { if (AppState.currentState === 'active' && (await abandoned())) return; await attach(); } if (!engine) return;
   await ingest(data.locations.map(toPoint)); await extras();
 });
-let chain: Promise<void> = Promise.resolve(), aside: Promise<void> | null = null, asideAt = 0, got = 0, saved = 0, lastLog = 0, lastRx = 0;
+let chain: Promise<void> = Promise.resolve(), aside: Promise<void> | null = null, asideAt = 0, got = 0, saved = 0, lastLog = 0, lastRx = 0, lastPlace = 0;
 /** Zapis pomiarów ma własną kolejkę: nic poza bazą nie może jej zatrzymać. Błąd zapisu nie przerywa nagrywania, ale zostawia ślad w dzienniku. */
 const ingest = (p: GpsPoint[]) => { got += p.length; lastRx = Date.now(); return (chain = chain.then(() => handle(p)).catch((e) => console.warn('[gps] zapis nieudany:', String(e?.message ?? e)))); };
 /** Dodatki (pozycja dla ekipy, powiadomienie, bateria) idą obok; zawieszony dodatek po 20 s przestaje blokować następne. */
@@ -60,7 +60,14 @@ async function handle(batch: GpsPoint[]) {
   const now = Date.now(), fg = AppState.currentState !== 'background';
   if (fg && now - lastUi > 400) { lastUi = now; publish(); }
   if (Platform.OS !== 'web' && now - lastLog > 20_000) { lastLog = now; console.info(`[gps] odebrane ${got}, zapisane ${saved}`); } // tylko liczby, bez pozycji
+  if (ok.length && now - lastPlace > 60_000) { lastPlace = now; await relocate(s, ok[ok.length - 1]); }
   runExtras(ok[ok.length - 1], now);
+}
+/** Ktoś nie zmienił ośrodka po przyjeździe w inne góry: bez właściwej mapy telefon z zamrożoną wysokością nie pokazałby zjazdów. */
+async function relocate(s: Session, q: GpsPoint) {
+  if (scope === 'demo') return; await followResort(q);
+  const here = nearestResort(q.lat, q.lon), cur = resortById(s.resortId); if (!here || here.id === cur?.id || (cur && nearestResort(q.lat, q.lon, 8, [cur]))) return;
+  const n: Session = { ...get().session!, resortId: here.id }; set({ session: n }); await store!.saveSession(n); engine = await build(n, store!); publish();
 }
 function publish() { const s = get().session; if (!engine || !s) return; engine.pausedMs = pausedMs(s); set({ live: engine.live() }); }
 
@@ -190,7 +197,7 @@ export async function start(): Promise<GpsPermission> {
   try {
     const demoSim = isSim();
     if (!demoSim) { let p = await checkGps(); if (p === 'denied') p = await requestGps(); if (p !== 'ok') return p; }
-    scope = app.backend.mode === 'demo' ? 'demo' : app.backend.userId; store = app.store; warned = 0; lastPush = lastPresence = 0;
+    scope = app.backend.mode === 'demo' ? 'demo' : app.backend.userId; store = app.store; warned = 0; lastPush = lastPresence = lastPlace = 0;
     const trip = await tripFor(store, app.groupId, dayKey(Date.now()));
     // jazda w ośrodku i terminie wyjazdu ekipy = udział w jego rankingu
     if (trip && trip.resortId === app.resortId && !trip.members?.includes(app.backend.userId)) app.backend.setTripMember(trip.id, true).catch(() => {});
@@ -222,7 +229,9 @@ export async function finish(): Promise<string | null> {
     await persist(done, store, e.points); await setActive(null); await hidePresence(); reset(); bump(); sync().catch(() => {}); return done.id;
   } finally { set({ busy: false }); }
 }
-async function persist(s: Session, st: LocalStore, points: readonly GpsPoint[]) {
+async function persist(s0: Session, st: LocalStore, points: readonly GpsPoint[]) {
+  // o ośrodku decyduje ślad, a nie to, co było wybrane w aplikacji
+  const s: Session = { ...s0, resortId: resortOf(points)?.id ?? s0.resortId };
   const pm = pausedMs(s, s.endedAt!), a = analyze(points, resortById(s.resortId), s.overrides, pm), every = await st.runs(), old = every.filter((r) => r.sessionId === s.id);
   // niezmienione zjazdy zachowują identyfikator
   const runs: Run[] = uncovered(a.runs, every).map((r) => { const o = old.find((x) => x.start === r.start && x.end === r.end); return { ...r, id: o?.id ?? newId(), sessionId: s.id, resortId: s.resortId, verified: o?.manual === r.manual ? o!.verified : null, flags: o?.flags ?? [], hidden: o?.hidden }; });

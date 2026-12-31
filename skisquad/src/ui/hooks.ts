@@ -6,7 +6,7 @@ import { aggregate } from '../core/achievements';
 import { addDays, dayKey, parseDay } from '../core/format';
 import type { Live, Member } from '../data/backend';
 import { useLocal, useQuery } from '../data/query';
-import { useApp } from '../state/app';
+import { followResort, useApp } from '../state/app';
 import { checkGps, requestGps, type GpsPermission } from '../tracking/permissions';
 import { startWebPos, useWebPos } from '../tracking/webPos';
 import { useRide } from '../tracking/recorder';
@@ -22,6 +22,7 @@ let asked = false; // o zgodę pytamy sami najwyżej raz na uruchomienie
 export function useGps(): Gps {
   const live = useRide((s) => s.live), st = useRide((s) => s.status), demo = useApp((s) => s.backend?.mode === 'demo' && (Platform.OS === 'web' || !s.settings.demoRealGps)), now = useNow(3000);
   const web = useWebPos(), [nperm, setPerm] = useState<GpsPermission>('ok'), [nfix, setFix] = useState<Location.LocationObject | null>(null), isWeb = Platform.OS === 'web', perm: GpsPermission = isWeb ? (web.denied ? 'denied' : 'ok') : nperm, fix = isWeb ? web.fix : nfix;
+  useEffect(() => { if (fix && !demo) followResort({ lat: fix.coords.latitude, lon: fix.coords.longitude }).catch(() => {}); }, [fix, demo]);
   useFocusEffect(useCallback(() => {
     if (demo) return; if (Platform.OS === 'web') return startWebPos(); if (st !== 'idle') return; let on = true, sub: Location.LocationSubscription | null = null;
     const go = async () => { let p = await checkGps(); if (p === 'denied' && !asked) { asked = true; p = await requestGps(); } if (!on) return; setPerm(p); if (p === 'ok' && !sub) { const x = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 5 }, setFix); if (on) sub = x; else x.remove(); } };

@@ -6,9 +6,9 @@ export const RESORTS = data as unknown as Resort[];
 const by = new Map(RESORTS.map((r) => [r.id, r]));
 export const resortById = (id?: string | null): Resort | null => (id ? by.get(id) ?? null : null);
 export const resortName = (id?: string | null) => resortById(id)?.name ?? 'Inny ośrodek';
-export function nearestResort(lat: number, lon: number, maxKm = 8): Resort | null {
+export function nearestResort(lat: number, lon: number, maxKm = 8, among: readonly Resort[] = RESORTS): Resort | null {
   let best: Resort | null = null, d = maxKm * 1000;
-  for (const r of RESORTS) { const x = haversine(lat, lon, Math.max(r.bbox[1], Math.min(r.bbox[3], lat)), Math.max(r.bbox[0], Math.min(r.bbox[2], lon))); if (x < d) { d = x; best = r; } }
+  for (const r of among) { const x = haversine(lat, lon, Math.max(r.bbox[1], Math.min(r.bbox[3], lat)), Math.max(r.bbox[0], Math.min(r.bbox[2], lon))); if (x < d) { d = x; best = r; } }
   return best;
 }
 export const DIFF: Record<Difficulty, { label: string; color: string }> = {

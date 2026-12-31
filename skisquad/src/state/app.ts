@@ -9,7 +9,7 @@ import type { LocalStore } from '../data/store';
 import { accounts, configured, supabase } from '../data/supabase';
 import { SupabaseBackend } from '../data/supabaseBackend';
 import { syncAll, type SyncResult } from '../data/sync';
-import { RESORTS, resortById } from '../services/resorts';
+import { nearestResort, RESORTS, resortById } from '../services/resorts';
 
 export type Settings = {
   theme: 'system' | 'light' | 'dark'; haptics: boolean;
@@ -72,6 +72,11 @@ export async function pickGroup(id?: string) {
   const { backend, store } = get(); if (!backend || !store) return;
   const g = await backend.groups(), cur = id ?? get().groupId, next = g.some((x) => x.id === cur) ? cur : g[0]?.id ?? null;
   await store.set('group', next); set({ groupId: next }); if (id) bump();
+}
+/** Przyjazd w inne góry sam zmienia ośrodek. Tylko raz na zmianę miejsca, więc ręczny wybór innego do obejrzenia zostaje. */
+export async function followResort(q: { lat: number; lon: number }) {
+  const { store, backend, resortId } = get(), id = nearestResort(q.lat, q.lon)?.id; if (!id || !store || backend?.mode !== 'live') return;
+  if ((await store.get<string>('resort:here')) === id) return; await store.set('resort:here', id); if (id !== resortId) await setResort(id);
 }
 export async function setResort(id: string) { set({ resortId: id }); await get().store?.set('resort', id); }
 export async function setSettings(p: Partial<Settings>) { const s = { ...get().settings, ...p }; set({ settings: s }); applyTheme(); await (await openStore('device')).set('settings', s); }

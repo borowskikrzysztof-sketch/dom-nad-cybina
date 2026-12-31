@@ -108,4 +108,17 @@ describe('nagrywanie w tle przez Overland', () => {
     expect((await st().store!.runs()).filter((x) => x.start >= d3[0].t - 1000)).toHaveLength(s3.length);
     await T.trackerOff(); expect((await send(day.slice(0, 5))).ok).toBe(false);
   });
+  it('przyjazd w inne góry: nagrywanie z wybraną Białką zapisuje zjazdy na Chopoku także przy zamrożonej wysokości', async () => {
+    if (st().phase !== 'ready') await register('Goral'); await app.setResort('bialka'); const R = await import('../../src/tracking/recorder'), { resortById } = await import('../../src/services/resorts'), { frozenAltitude } = await import('../core/helpers');
+    const c = resortById('chopok')!, raw = simulateDay(c, Date.now() - 20 * 3600_000, 3, { seed: 1, skill: 0.6 }).points, day = frozenAltitude(raw.slice(0, 4000)); let on: (p: any) => void = () => {};
+    const nav = { geolocation: { watchPosition: (f: any) => { on = f; return 1; }, clearWatch() {}, getCurrentPosition: (f: any) => f({}) } };
+    vi.stubGlobal('navigator', nav); vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} });
+    try {
+      expect(await R.start()).toBe('ok'); for (const q of day) on({ timestamp: q.t, coords: { latitude: q.lat, longitude: q.lon, altitude: q.alt, accuracy: q.acc, speed: q.spd, heading: q.hdg } });
+      const id = (await R.finish())!, runs = (await st().store!.runs()).filter((x) => x.sessionId === id); expect((await st().store!.session(id))!.resortId).toBe('chopok');
+      expect(st().resortId).toBe('chopok'); expect(runs.length).toBe(analyze(raw.slice(0, 4000), c).runs.length); expect(runs.length).toBeGreaterThan(1); expect(runs.every((x) => x.resortId === 'chopok' && x.distance > 200)).toBe(true);
+      // ręcznie wybrany ośrodek zostaje, dopóki ktoś znów nie zmieni gór
+      await app.setResort('szczyrk'); await app.followResort(day[0]); expect(st().resortId).toBe('szczyrk'); await app.followResort({ lat: 52.4, lon: 17 }); expect(st().resortId).toBe('szczyrk'); await app.followResort({ lat: 49.385, lon: 20.085 }); expect(st().resortId).toBe('bialka');
+    } finally { vi.unstubAllGlobals(); }
+  }, 60000);
 });
