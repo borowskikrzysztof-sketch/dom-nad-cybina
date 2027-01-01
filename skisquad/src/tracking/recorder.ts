@@ -269,7 +269,7 @@ export const LAST = 'tracker:last';
 /** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny, zawieszoną wysokość i kilka dni albo gór sklejonych w jedną. Ręcznych poprawek nie rusza. */
 export const reanalyzeSaved = () => (redo ??= reanalyze().finally(() => { redo = null; }));
 async function reanalyze(): Promise<number> {
-  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v5'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
+  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v6'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
   for (const { id } of await st.sessions()) {
     const s = await st.session(id); if (!s || s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(id); if (!p.length) continue;
     const parts = s.pauses.length ? [] : places(p, resortAt, Infinity).filter((x) => x.points.length >= 20);

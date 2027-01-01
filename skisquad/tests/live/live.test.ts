@@ -136,7 +136,7 @@ describe('nagrywanie w tle przez Overland', () => {
     await T.trackerImport(true); const ss = await check(); await settle(); const good = [{ o: 'bialka', n: want[0] }, { o: 'chopok', n: want[1] }]; expect(await server()).toEqual(good);
     // tak zapisywała poprzednia wersja: jedna jazda przez całą dobę
     for (const x of ss) await R.removeSession(x.id); const id = crypto.randomUUID(), near = all.filter((q) => Math.abs(q.lat - b.lat) < 0.06 || Math.abs(q.lat - c.lat) < 0.06), q = near[near.length - 1];
-    await st().store!.saveSession({ id, resortId: 'bialka', tripId: null, startedAt: near[0].t, endedAt: q.t, status: 'finished', pauses: [], totals: null, overrides: [], synced: false }); await st().store!.addPoints(id, near); await st().store!.set('analysis:v5', null);
+    await st().store!.saveSession({ id, resortId: 'bialka', tripId: null, startedAt: near[0].t, endedAt: q.t, status: 'finished', pauses: [], totals: null, overrides: [], synced: false }); await st().store!.addPoints(id, near); await st().store!.set('analysis:v6', null);
     await R.reanalyzeSaved(); await check(); expect(await st().store!.session(id)).toBeNull(); await settle(); expect(await server()).toEqual(good);
   }, 90000);
 });

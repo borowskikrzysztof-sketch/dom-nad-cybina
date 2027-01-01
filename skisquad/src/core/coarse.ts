@@ -63,9 +63,12 @@ export function descents(p: readonly GpsPoint[]): [number, number][] {
   return out;
 }
 
+/** Dojazd autem: droga opada o kilka procent, a stok dużo mocniej. Liczymy tylko pewną odległość, więc błędne pozycje nie odbiorą zjazdu. */
+function road(p: readonly GpsPoint[], a: number, b: number) { const q = p.filter((x) => x.t >= a && x.t <= b), d = span(q.filter((x) => x.acc <= 50)); return d > 1000 && binDrop(q) < d * 0.08; }
+
 /** Odcinki z dokładnych pomiarów uzupełnione o zjazdy widoczne tylko w wysokości; „zjazdy” ze skoków pozycji znikają. */
 export function mergeCoarse(fine: Segment[], p: readonly GpsPoint[], hours = coarseHours(p)): Segment[] {
-  const poor = (a: number, b: number) => hours.has(hour(a)) || hours.has(hour(b)), found = descents(p).filter(([a, b]) => poor(a, b)), used = new Set<Segment>(), add: Segment[] = [];
+  const poor = (a: number, b: number) => hours.has(hour(a)) || hours.has(hour(b)), found = descents(p).filter(([a, b]) => poor(a, b) && !road(p, a, b)), used = new Set<Segment>(), add: Segment[] = [];
   for (const [a, b] of found) {
     const over = fine.filter((s) => s.type === 'run' && s.start < b && s.end > a);
     const one = over.find((s) => Math.min(s.end, b) - Math.max(s.start, a) >= 0.6 * Math.max(b - a, s.end - s.start));
