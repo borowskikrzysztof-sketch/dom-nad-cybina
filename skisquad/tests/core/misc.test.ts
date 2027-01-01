@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { newYear } from '../../src/core/greeting';
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS } from '../../src/core/achievements';
 import { balances, settle, splitEven, type Expense } from '../../src/core/expenses';
@@ -32,4 +33,8 @@ it('panorama: szczyt Kotelnicy leży na obrazie wyżej niż dolna stacja', () =>
 it('katalog osiągnięć w aplikacji i w SQL jest identyczny', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261226100000_schema.sql', import.meta.url), 'utf8');
   for (const a of ACHIEVEMENTS) expect(sql).toContain(`('${a.id}','${a.title}','${a.description}','${a.metric}',${a.threshold},`);
+});
+it('życzenia noworoczne tylko od 1 do 6 stycznia', () => {
+  const at = (m: number, d: number, h = 0) => newYear(new Date(2027, m, d, h).getTime());
+  expect(at(0, 1)).toBe(2027); expect(at(0, 6, 23)).toBe(2027); expect(at(0, 7)).toBe(null); expect(at(11, 31, 23)).toBe(null);
 });

@@ -19,6 +19,7 @@ import '@/services/push';
 import { boot, refreshHistory, sync, useApp } from '@/state/app';
 import { trackerRefresh } from '@/services/tracker';
 import { reanalyzeSaved, restore } from '@/tracking/recorder';
+import { NewYear } from '@/ui/NewYear';
 import { RecoverSheet } from '@/ui/RecoverSheet';
 import { toast, ToastHost } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -55,5 +56,5 @@ export default function Root() {
       <Stack.Protected guard={phase === 'auth'}><Stack.Screen name="logowanie" options={{ animation: 'fade' }} /></Stack.Protected>
       <Stack.Screen name="dolacz/[code]" /><Stack.Screen name="+not-found" />
     </Stack>
-    {phase === 'ready' ? <RecoverSheet /> : null}<ToastHost /></SafeAreaProvider></GestureHandlerRootView>;
+    {phase === 'ready' ? <><RecoverSheet /><NewYear /></> : null}<ToastHost /></SafeAreaProvider></GestureHandlerRootView>;
 }

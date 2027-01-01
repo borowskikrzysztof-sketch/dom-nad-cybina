@@ -24,6 +24,11 @@ await step('rejestracja na prawdziwym serwerze logowania', async () => {
   await p.goto(url); await p.getByText('Nie masz konta? Zarejestruj się').click(); await p.getByLabel(/Imię|Nazwa/).first().fill('Zosia'); await p.getByLabel('E-mail').fill('zosia@skisquad.test'); await p.getByLabel('Hasło (min. 8 znaków)').fill('zimowe-haslo-1'); await p.getByRole('checkbox').first().click(); await btn('Załóż konto').click();
   await p.getByLabel(/Kod/).first().fill(await s.code('zosia@skisquad.test')); await btn('Potwierdź').click(); await btn('Rozpocznij jazdę').waitFor();
 });
+await step('życzenia noworoczne: raz, od 1 do 6 stycznia', async () => {
+  const ok = btn('Dzięki, na stok!'), d = await p.evaluate(() => [new Date().getMonth(), new Date().getDate()]), season = d[0] === 0 && d[1] <= 6;
+  if (season) { await see('Najlepszego w Nowym Roku!'); await p.waitForTimeout(1500); await shot('nowy-rok'); await ok.click(); }
+  await p.waitForTimeout(600); await p.goto(url); await btn('Rozpocznij jazdę').waitFor(); await p.waitForTimeout(2000); assert.equal(await p.getByText('Najlepszego w Nowym Roku!').count(), 0);
+});
 await step('lokalizacja rusza od razu po otwarciu, także gdy Safari nie zdradza, że zgoda jest', async () => {
   await p.addInitScript(() => { const q = navigator.permissions.query.bind(navigator.permissions); navigator.permissions.query = (d) => (d.name === 'geolocation' ? Promise.resolve({ state: 'prompt' }) : q(d)); });
   await p.goto(url); await btn('Rozpocznij jazdę').waitFor(); await see('GPS aktywny'); assert.equal(await p.getByText('Brak zgody na lokalizację').count(), 0); await shot('start-gps');

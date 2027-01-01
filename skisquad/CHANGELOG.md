@@ -11,6 +11,7 @@
 - Lokalizacja rusza od razu po otwarciu aplikacji, a nie dopiero po „Rozpocznij jazdę”; koniec fałszywego „Brak zgody na lokalizację” na iPhonie.
 - Ślad zgrubny (pozycje z Wi‑Fi i nadajników zamiast GPS): zjazdy rozpoznawane po wysokości, fałszywe znikają, zapisane jazdy przeliczają się same; podpowiedź, jak poprawić dokładność w Overland.
 - Android: telefony, które zawieszają wysokość na cały zjazd, liczą zjazdy z wysokości na mapie tras. Wcześniejsze jazdy przeliczą się same.
+- Życzenia noworoczne: pokazują się raz, od 1 do 6 stycznia, nigdy w trakcie jazdy.
 - Wyjazd w inne góry: aplikacja sama rozpoznaje ośrodek po położeniu i zapisuje do niego jazdę, nawet gdy wybrany był inny.
 - Słaby GPS: zjazdy nie wypadają już jako „za szybkie”, a skok wysokości w trakcie nie ukrywa zjazdu. Zapisane jazdy przeliczą się same.
 - Zjazdy dopisane na koncie (np. z zegarka) pojawiają się po powrocie do aplikacji, bez zamykania jej. Wcześniej ekran Start mógł pokazać 0 zjazdów.
