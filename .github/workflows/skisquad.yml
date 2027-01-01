@@ -117,7 +117,10 @@ jobs:
       - if: steps.gotowe.outputs.cache-hit != 'true'
         run: npm ci
       - if: steps.gotowe.outputs.cache-hit != 'true'
-        run: npx expo prebuild -p ios --no-install && cd ios && pod install
+        # CocoaPods pobiera biblioteki przez curl bez ponawiania: zerwane albo stojące połączenie ma zacząć od nowa, a nie przerwać budowę
+        run: |
+          printf 'retry = 5\nretry-all-errors\nconnect-timeout = 30\nspeed-limit = 50000\nspeed-time = 30\n' >> ~/.curlrc
+          npx expo prebuild -p ios --no-install && cd ios && pod install
       - name: IPA
         if: steps.gotowe.outputs.cache-hit != 'true'
         run: |
