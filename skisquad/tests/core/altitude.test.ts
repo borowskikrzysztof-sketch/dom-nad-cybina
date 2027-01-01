@@ -30,3 +30,7 @@ test('zamrożona wysokość drgająca o centymetry (tak podaje ją Android) też
   expect(hasStuckAltitude(p, bialka)).toBe(true); expect(analyze(p, bialka).runs).toHaveLength(1);
 });
 test('sprawna wysokość w innych ośrodkach nie jest uznawana za zamrożoną', () => { for (const r of resorts) { let p; try { p = simulateDay(r, T0, 2, { seed: 5 }).points; } catch { continue; } expect(hasStuckAltitude(p, r), r.id).toBe(false); } });
+test('pojedyncze zera zamiast wysokości nie unieważniają dobrego śladu, a jazda na samych zerach idzie z mapy', () => {
+  const p = simulateDay(bialka, T0, 2, { seed: 3, skill: 0.6 }).points.map((q) => ({ ...q, baro: null })), some = p.map((q, i) => (i % 40 ? q : { ...q, alt: 0 }));
+  const fixed = repairAltitude(some, bialka); expect(fixed.every((q, i) => i % 40 === 0 || q.alt === p[i].alt)).toBe(true); expect(analyze(some, bialka).runs.length).toBe(analyze(p, bialka).runs.length); expect(analyze(p.map((q) => ({ ...q, alt: 0 })), bialka).runs.length).toBe(2);
+});

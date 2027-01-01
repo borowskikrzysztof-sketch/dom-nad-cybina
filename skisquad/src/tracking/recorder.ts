@@ -13,12 +13,13 @@ import { analyze, TrackEngine, type LiveState } from '../core/engine';
 import { dayKey, km, speed as fmtSpeed } from '../core/format';
 import { dist, pressureToAltitude } from '../core/geo';
 import { fromGpx } from '../core/gpx';
+import { places } from '../core/places';
 import { simulateDay } from '../core/simulator';
 import type { Activity, GpsPoint, Override, Run, Segment, Session } from '../core/types';
 import { KOTELNICA } from '../data/demoBackend';
 import { openStore } from '../data/openStore';
 import type { LocalStore } from '../data/store';
-import { nearestResort, resortById, RESORTS } from '../services/resorts';
+import { nearestResort, resortAt, resortById, RESORTS } from '../services/resorts';
 import { followResort, boot, bump, newId, sync, useApp } from '../state/app';
 import { checkGps, requestGps, type GpsPermission } from './permissions';
 import { watchWeb } from './webGps';
@@ -252,19 +253,36 @@ export async function importGpx(xml: string): Promise<{ id: string; runs: number
 }
 /** Zapisuje gotowy ślad jako zakończoną jazdę. */
 export async function importPoints(p: GpsPoint[], fallback: string | null): Promise<{ id: string; runs: number }> {
+  const st = useApp.getState().store!, s = await savePoints(p, fallback);
+  await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
+}
+async function savePoints(p: GpsPoint[], fallback: string | null): Promise<Session> {
   const { store: st, backend, groupId } = useApp.getState(); if (!st || !backend) throw new Error('Najpierw się zaloguj');
   const a = p[0].t, b = p[p.length - 1].t, rs = resortOf(p), trip = await tripFor(st, groupId, dayKey(a));
   if (trip && trip.resortId === rs?.id && !trip.members?.includes(backend.userId)) backend.setTripMember(trip.id, true).catch(() => {});
   const s: Session = { id: newId(), resortId: rs?.id ?? fallback, tripId: backend.mode === 'live' ? trip?.id ?? null : null, startedAt: a, endedAt: b, status: 'finished', pauses: [], totals: null, overrides: [], synced: false };
-  await st.saveSession(s); await st.addPoints(s.id, p); await persist(s, st, p); const n = (await st.runs()).filter((x) => x.sessionId === s.id).length; bump(); sync().catch(() => {}); return { id: s.id, runs: n };
+  await st.saveSession(s); await st.addPoints(s.id, p); return s;
 }
 let redo: Promise<number> | null = null;
-/** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny i zawieszoną wysokość. Ręcznych poprawek nie rusza. */
+/** Ostatnia jazda z Overland: do niej dokładają się kolejne partie śladu. */
+export const LAST = 'tracker:last';
+/** Jednorazowo przelicza jazdy zapisane przed poprawą algorytmu: ślad zgrubny, zawieszoną wysokość i kilka dni albo gór sklejonych w jedną. Ręcznych poprawek nie rusza. */
 export const reanalyzeSaved = () => (redo ??= reanalyze().finally(() => { redo = null; }));
 async function reanalyze(): Promise<number> {
-  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v4'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
-  for (const s of await st.sessions()) { if (s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(s.id); if (isCoarse(p) || hasStuckAltitude(p, resortById(s.resortId))) { await persist(s, st, p); n++; } }
+  const { store: st, backend } = useApp.getState(), KEY = 'analysis:v5'; if (!st || backend?.mode !== 'live' || (await st.get<boolean>(KEY))) return 0; let n = 0;
+  for (const { id } of await st.sessions()) {
+    const s = await st.session(id); if (!s || s.status !== 'finished' || !s.endedAt || s.overrides.length) continue; const p = await st.points(id); if (!p.length) continue;
+    const parts = s.pauses.length ? [] : places(p, resortAt, Infinity).filter((x) => x.points.length >= 20);
+    if (parts.length > 1) { await split(s, parts.map((x) => x.points), st); n++; } else if (!s.totals || isCoarse(p) || hasStuckAltitude(p, resortById(s.resortId))) { await persist(s, st, p); n++; }
+  }
   await st.set(KEY, true); if (n) { bump(); sync().catch(() => {}); } return n;
+}
+/** Najpierw zapis części, dopiero potem usunięcie całości: zamknięcie aplikacji w trakcie nie może zgubić śladu. */
+async function split(s: Session, parts: GpsPoint[][], st: LocalStore) {
+  for (const x of await st.sessions()) if (x.id !== s.id && !x.totals && x.status === 'finished' && x.startedAt >= s.startedAt && (x.endedAt ?? 0) <= s.endedAt!) await st.deleteSession(x.id); // resztki po przerwanym podziale
+  const made: Session[] = []; for (const p of parts) made.push(await savePoints(p, s.resortId));
+  if ((await st.get<string>(LAST)) === s.id) await st.set(LAST, made[made.length - 1].id);
+  await removeSession(s.id); for (const x of made) await persist(x, st, await st.points(x.id));
 }
 /** Dokłada nowe pomiary do zapisanej jazdy (ślad z Overland przychodzi partiami w ciągu dnia). */
 export async function extendSession(id: string, p: GpsPoint[]): Promise<number> {

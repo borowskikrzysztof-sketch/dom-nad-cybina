@@ -131,10 +131,11 @@ const SAME_M = 1.5;
  * Takiej nie da się odgadnąć z sąsiednich pomiarów, bo potrafi trwać cały zjazd.
  */
 function frozen(p: readonly GpsPoint[], ctx: Ctx): boolean {
-  if (!ctx) return false; const g = terrain(ctx); let v: number | null = null, lo = 0, hi = 0, n = 0;
+  if (!ctx) return false; const g = terrain(ctx); let v: number | null = null, lo = 0, hi = 0, n = 0, zlo = 0, zhi = 0, z = 0;
   for (const q of p) {
     if (q.alt == null || q.acc > MAX_ACC) continue; const h = g.at(q); if (h == null) continue;
-    if (q.alt === 0 && h > 100) return true;
+    // zero to brak odczytu: pojedyncze pomijamy, a cała jazda na zerach to zepsuta wysokość
+    if (q.alt === 0 && h > 100) { zlo = z ? Math.min(zlo, h) : h; zhi = z ? Math.max(zhi, h) : h; if (++z >= 5 && zhi - zlo >= FROZEN_M) return true; continue; } z = 0;
     if (v == null || Math.abs(q.alt - v) > SAME_M) { v = q.alt; lo = hi = h; n = 1; continue; }
     lo = Math.min(lo, h); hi = Math.max(hi, h); if (++n >= 5 && hi - lo >= FROZEN_M) return true;
   }

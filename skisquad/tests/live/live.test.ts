@@ -119,6 +119,24 @@ describe('nagrywanie w tle przez Overland', () => {
       expect(st().resortId).toBe('chopok'); expect(runs.length).toBe(analyze(raw.slice(0, 4000), c).runs.length); expect(runs.length).toBeGreaterThan(1); expect(runs.every((x) => x.resortId === 'chopok' && x.distance > 200)).toBe(true);
       // ręcznie wybrany ośrodek zostaje, dopóki ktoś znów nie zmieni gór
       await app.setResort('szczyrk'); await app.followResort(day[0]); expect(st().resortId).toBe('szczyrk'); await app.followResort({ lat: 52.4, lon: 17 }); expect(st().resortId).toBe('szczyrk'); await app.followResort({ lat: 49.385, lon: 20.085 }); expect(st().resortId).toBe('bialka');
+      await R.removeSession(id); // ślad sprzed 20 h w jeździe zaczętej „teraz” nie nadaje się do wysłania
     } finally { vi.unstubAllGlobals(); }
   }, 60000);
+  it('Overland włączony całą dobę: Białka jednego dnia i Chopok następnego to osobne jazdy, także po naprawie starej, sklejonej', async () => {
+    if (st().phase !== 'ready') await register('Doba'); const T = await import('../../src/services/tracker'), R = await import('../../src/tracking/recorder'), { resortById } = await import('../../src/services/resorts');
+    const at = (d: number, h: number) => parseDay(dayKey(Date.now() - d * 86400_000)).getTime() + h * 3600_000, b = resortById('bialka')!, c = resortById('chopok')!;
+    const d1 = simulateDay(b, at(5, 15), 3, { seed: 21, skill: 0.6 }).points, d2 = simulateDay(c, at(4, 10), 3, { seed: 1, skill: 0.6 }).points, e1 = d1[d1.length - 1], between: any[] = [];
+    // noc w pensjonacie z pojedynczymi zerami zamiast wysokości, potem dwie godziny drogi
+    for (let t = e1.t + 120_000, i = 0; t < d2[0].t - 60_000; t += 120_000, i++) { const k = (d2[0].t - t) / 7200_000, road = k < 1; between.push({ ...e1, t, spd: road ? 20 : 0, alt: i % 9 ? e1.alt : 0, lat: road ? c.lat + (b.lat - c.lat) * k : e1.lat, lon: road ? c.lon + (b.lon - c.lon) * k : e1.lon }); }
+    const all = [...d1, ...between, ...d2], cfg = await T.trackerOn(), want = [analyze(d1, b).runs.length, analyze(d2, c).runs.length];
+    for (let i = 0; i < all.length; i += 1000) await fetch(cfg.endpoint.replace(/\?.*/, ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ locations: all.slice(i, i + 1000).map((q) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [q.lon, q.lat] }, properties: { timestamp: new Date(q.t).toISOString(), altitude: q.alt, speed: q.spd ?? -1, horizontal_accuracy: q.acc, course: -1, device_id: cfg.code } })) }) });
+    // środkowa jazda to poranek w pensjonacie, od 4 rano do wyjazdu
+    const check = async () => { const ss = (await st().store!.sessions()).filter((x) => x.startedAt >= d1[0].t - 1000 && x.startedAt <= d2[d2.length - 1].t).reverse(), runs = await st().store!.runs(); expect(ss.map((x) => x.resortId)).toEqual(['bialka', 'bialka', 'chopok']); expect(ss.map((x) => runs.filter((r) => r.sessionId === x.id).length)).toEqual([want[0], 0, want[1]]); return ss; };
+    const settle = () => vi.waitFor(async () => { await app.sync(true); expect((await st().store!.queue(9e15)).map((x) => [x.kind, x.error])).toEqual([]); }, 20000), server = async () => (await s.db.query('select r.resort_id o,count(*)::int n from public.runs r where user_id=$1 and verified and started_at between $2 and $3 group by 1 order by 1', [be().userId, new Date(d1[0].t), new Date(d2[d2.length - 1].t)])).rows;
+    await T.trackerImport(true); const ss = await check(); await settle(); const good = [{ o: 'bialka', n: want[0] }, { o: 'chopok', n: want[1] }]; expect(await server()).toEqual(good);
+    // tak zapisywała poprzednia wersja: jedna jazda przez całą dobę
+    for (const x of ss) await R.removeSession(x.id); const id = crypto.randomUUID(), near = all.filter((q) => Math.abs(q.lat - b.lat) < 0.06 || Math.abs(q.lat - c.lat) < 0.06), q = near[near.length - 1];
+    await st().store!.saveSession({ id, resortId: 'bialka', tripId: null, startedAt: near[0].t, endedAt: q.t, status: 'finished', pauses: [], totals: null, overrides: [], synced: false }); await st().store!.addPoints(id, near); await st().store!.set('analysis:v5', null);
+    await R.reanalyzeSaved(); await check(); expect(await st().store!.session(id)).toBeNull(); await settle(); expect(await server()).toEqual(good);
+  }, 90000);
 });

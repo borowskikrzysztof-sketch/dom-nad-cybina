@@ -11,6 +11,10 @@ export function nearestResort(lat: number, lon: number, maxKm = 8, among: readon
   for (const r of among) { const x = haversine(lat, lon, Math.max(r.bbox[1], Math.min(r.bbox[3], lat)), Math.max(r.bbox[0], Math.min(r.bbox[2], lon))); if (x < d) { d = x; best = r; } }
   return best;
 }
+/** Ośrodek przy tym miejscu. Dopóki bieżący jest blisko, zostaje, choćby sąsiedni był bliżej. */
+export function resortAt(q: { lat: number; lon: number }, cur: string | null = null): string | null {
+  const c = resortById(cur); return c && nearestResort(q.lat, q.lon, 8, [c]) ? c.id : nearestResort(q.lat, q.lon)?.id ?? null;
+}
 export const DIFF: Record<Difficulty, { label: string; color: string }> = {
   novice: { label: 'Bardzo łatwa', color: '#12A150' }, easy: { label: 'Łatwa', color: '#1668F5' }, intermediate: { label: 'Średnia', color: '#E5322D' },
   advanced: { label: 'Trudna', color: '#14181F' }, freeride: { label: 'Freeride', color: '#F59E0B' }, unknown: { label: 'Nieoznaczona', color: '#5C7C94' },

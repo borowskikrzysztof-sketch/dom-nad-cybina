@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { chunks } from '../core/chunks';
 import { recentPoor } from '../core/coarse';
+import { newDay, places } from '../core/places';
 import type { GpsPoint } from '../core/types';
 import { api, plError, supabase } from '../data/supabase';
-import { nearestResort, RESORTS } from './resorts';
+import { nearestResort, resortAt, resortById, RESORTS } from './resorts';
 import { followResort, useApp } from '../state/app';
-import { extendSession, importPoints, reanalyzeSaved, removeSession, resortOf } from '../tracking/recorder';
+import { extendSession, importPoints, LAST, reanalyzeSaved, removeSession } from '../tracking/recorder';
 /** Nagrywanie w tle przez osobną aplikację Overland (iPhone + wersja internetowa). */
 export type TrackerStatus = { on: boolean; lastAt: number | null; waiting: number; live: boolean };
 const rpc = async (f: string, a?: object): Promise<any> => { const { data, error } = await supabase.rpc(f, a); if (error) throw new Error(plError(error)); return data; };
@@ -18,7 +19,7 @@ export async function trackerOn() {
   const code: string = await rpc('tracker_create'), { url, key } = api(), endpoint = `${url}/rest/v1/rpc/tracker_ingest?apikey=${key}`;
   return { code, endpoint, link: `overland://setup?url=${encodeURIComponent(endpoint)}&device_id=${code}` };
 }
-const IDLE = 20 * 60_000, GAP = 30 * 60_000, LAST = 'tracker:last', POOR = 'tracker:poor', near = (p: GpsPoint) => !!nearestResort(p.lat, p.lon);
+const IDLE = 20 * 60_000, GAP = 30 * 60_000, POOR = 'tracker:poor', near = (p: GpsPoint) => !!nearestResort(p.lat, p.lon);
 /** Czy ostatnio dodany ślad był zgrubny (Overland dostawał pozycje z Wi-Fi i nadajników zamiast GPS). */
 export const trackerPoor = async () => !!(await useApp.getState().store?.get<boolean>(POOR));
 let busy: Promise<{ runs: number; sessions: number }> | null = null;
@@ -51,19 +52,19 @@ async function run(now: boolean) {
     // Ktoś nacisnął „Rozpocznij jazdę” i zablokował telefon: zapis strony ma dziury, więc wygrywa pełniejszy ślad z Overland
     // Sesja bez punktów to zjazdy dopisane (np. z zegarka): nie zastępujemy jej i nie wycinamy przez nią śladu
     for (const s of over) { const own = (await store.points(s.id)).length; if (!own) continue; const his = c.filter((q) => near(q) && q.t >= s.startedAt && q.t <= (s.endedAt ?? 0)).length; if (!s.overrides.length && his > own * 1.2) await removeSession(s.id); }
-    // Dom, praca i dojazd nas nie interesują: zostawiamy tylko odcinek od pierwszego do ostatniego punktu w ośrodku
-    let a = c.findIndex(near), b = c.length - 1; if (a >= 0) while (!near(c[b])) b--; 
+    // Dom, praca i dojazd nas nie interesują: zostają tylko punkty w ośrodkach, a każdy dzień i każda góra to osobna jazda
     const taken: number[][] = []; for (const s of await store.sessions()) if (s.status !== 'finished' || (await store.points(s.id)).length) taken.push([s.startedAt, s.endedAt ?? Date.now()]);
-    const p = a < 0 ? [] : c.slice(a, b + 1).filter((q) => !taken.some(([x, y]) => q.t >= x && q.t <= y));
-    for (const part of chunks(p)) {
-      const id = await store.get<string>(LAST), prev = id ? await store.session(id) : null;
-      if (prev?.endedAt && prev.startedAt <= part[0].t && part[0].t - prev.endedAt < GAP) { runs += await extendSession(prev.id, part); sessions++; }
-      else if (part.length >= 20 && resortOf(part)) { const r = await importPoints(part, null); await store.set(LAST, r.id); runs += r.runs; sessions++; }
+    const p = c.filter((q) => near(q) && !taken.some(([x, y]) => q.t >= x && q.t <= y)); let done = to;
+    for (const { points: part } of places(p, resortAt, GAP)) {
+      const id = await store.get<string>(LAST), prev = id ? await store.session(id) : null, t0 = part[0].t, home = resortById(prev?.resortId);
+      if (prev?.endedAt && prev.startedAt <= t0 && t0 - prev.endedAt < GAP && !newDay(prev.startedAt, t0) && home && nearestResort(part[0].lat, part[0].lon, 8, [home])) { runs += await extendSession(prev.id, part); sessions++; }
+      else if (part.length >= 20) { const r = await importPoints(part, null); await store.set(LAST, r.id); runs += r.runs; sessions++; }
+      else if (!now && Date.now() - part[part.length - 1].t < IDLE) { done = t0 - 1; break; } // świeży początek dnia albo przyjazd w inne góry: poczeka na więcej pomiarów
     }
     const end = p[p.length - 1]; if (end && Date.now() - end.t < 6 * 3600_000) await followResort(end);
     const bad = recentPoor(p); if (bad !== null) await store.set(POOR, bad);
     // kasujemy dopiero po zapisaniu na urządzeniu; +1 ms, bo baza trzyma mikrosekundy
-    await rpc('tracker_ack', { p_from: new Date(from).toISOString(), p_to: new Date(to + 1).toISOString() });
+    await rpc('tracker_ack', { p_from: new Date(from).toISOString(), p_to: new Date(done + 1).toISOString() });
   }
   return { runs, sessions };
 }
