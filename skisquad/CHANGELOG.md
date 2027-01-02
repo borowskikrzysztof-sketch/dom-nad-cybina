@@ -13,6 +13,7 @@
 - Android: telefony, które zawieszają wysokość na cały zjazd, liczą zjazdy z wysokości na mapie tras. Wcześniejsze jazdy przeliczą się same.
 - Overland włączony całą dobę: każdy dzień i każda góra to osobna jazda. Wcześniej zjazdy z innych gór mogły zniknąć; sklejone jazdy podzielą się same.
 - Dojazd autem w góry przy słabym GPS nie jest już liczony jako zjazd.
+- Prędkość maksymalna liczona wzdłuż stoku, tak jak w Slopes, a nie po mapie.
 - Życzenia noworoczne: pokazują się raz, od 1 do 6 stycznia, nigdy w trakcie jazdy.
 - Wyjazd w inne góry: aplikacja sama rozpoznaje ośrodek po położeniu i zapisuje do niego jazdę, nawet gdy wybrany był inny.
 - Słaby GPS: zjazdy nie wypadają już jako „za szybkie”, a skok wysokości w trakcie nie ukrywa zjazdu. Zapisane jazdy przeliczą się same.

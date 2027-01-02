@@ -70,12 +70,12 @@ export function pointSpeeds(p: readonly GpsPoint[]): number[] {
  */
 export function verifiedMaxSpeed(p: readonly GpsPoint[]): number {
   const s = pointSpeeds(p);
-  let best = 0;
+  let best = 0, at = 0;
   for (let i = 1; i < p.length; i++) {
     const a = p[i - 1], b = p[i], dt = (b.t - a.t) / 1000;
     if (dt < 3 || dt > 8 || Math.max(a.acc, b.acc) > 20 || a.spd == null || b.spd == null || a.spd < 0 || b.spd < 0) continue;
     const v = Math.min(a.spd, b.spd, ((dist(a, b) + 0.5 * Math.min(a.acc + b.acc, 16)) / dt) * 1.15);
-    if (v > best && v <= MAX_PLAUSIBLE) best = v;
+    if (v > best && v <= MAX_PLAUSIBLE) { best = v; at = b.t; }
   }
   for (let i = 2; i < p.length; i++) {
     const a = p[i - 2], b = p[i], dt = (b.t - a.t) / 1000;
@@ -83,9 +83,16 @@ export function verifiedMaxSpeed(p: readonly GpsPoint[]): number {
     const sustained = Math.min(s[i - 2], s[i - 1], s[i]);
     const positional = (dist(a, b) + 0.5 * Math.min(a.acc + b.acc, 16)) / dt;
     const v = Math.min(sustained, positional * 1.15);
-    if (v > best && v <= MAX_PLAUSIBLE) best = v;
+    if (v > best && v <= MAX_PLAUSIBLE) { best = v; at = p[i - 1].t; }
   }
-  return best;
+  return best ? Math.min(MAX_PLAUSIBLE, Math.hypot(best, Math.min(sinkRate(p, at), best / 2))) : 0;
+}
+/** Tempo zjeżdżania w dół (m/s) wokół chwili `t`. Pozycja mówi tylko, ile przejechano „po mapie”; prędkość wzdłuż stoku jest większa. */
+function sinkRate(p: readonly GpsPoint[], t: number): number {
+  const q = p.filter((x) => Math.abs(x.t - t) <= 6000 && x.acc >= 0 && x.acc <= 20 && !!x.alt); if (q.length < 3 || q[q.length - 1].t - q[0].t < 6000) return 0;
+  const mt = q.reduce((a, x) => a + (x.t - t) / 1000, 0) / q.length, mh = q.reduce((a, x) => a + x.alt!, 0) / q.length; let n = 0, d = 0;
+  for (const x of q) { const k = (x.t - t) / 1000 - mt; n += k * (x.alt! - mh); d += k * k; }
+  return Math.max(0, -n / d);
 }
 
 /** Wygładzona wysokość: barometr (skalibrowany do GPS) lub mediana+średnia z GPS. */

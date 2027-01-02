@@ -27,8 +27,8 @@ describe('dystans i prędkość', () => {
     const flat = Array.from({ length: 9 }, (_, k) => ({ t: T0 + k * 5000, lat: 49.38 + k * 0.0002, lon: 20.08, alt: 800, acc: 5, spd: k === 4 ? 40 : 4.4, hdg: null, baro: null })); expect(verifiedMaxSpeed(flat)).toBeLessThan(6);
   });
   it('pojedynczy skok prędkości nie staje się rekordem', () => {
-    const p = Array.from({ length: 60 }, (_, i) => pt(i, i * 12, 12)); p[30].spd = 45;
-    expect(verifiedMaxSpeed(p) * 3.6).toBeCloseTo(43.2, 0);
+    const p = Array.from({ length: 60 }, (_, i) => pt(i, i * 12, 12)), clean = verifiedMaxSpeed(p); p[30].spd = 45;
+    expect(clean).toBeGreaterThan(12); expect(clean).toBeLessThan(12.5); expect(verifiedMaxSpeed(p)).toBeCloseTo(clean, 1);
   });
   it('fałszywy Doppler niepotwierdzony pozycją jest odrzucany', () => {
     const p = Array.from({ length: 60 }, (_, i) => pt(i, i * 10, i > 20 && i < 30 ? 40 : 10));
