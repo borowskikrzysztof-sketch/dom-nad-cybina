@@ -1,0 +1,20 @@
+project_id = "skisquad"
+[db]
+major_version = 17
+[auth]
+site_url = "skisquad://"
+additional_redirect_urls = ["skisquad://**", "exp+skisquad://**"]
+minimum_password_length = 8
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+[auth.email.template.confirmation]
+subject = "SkiSquad – potwierdź adres e-mail"
+content_path = "./supabase/templates/confirmation.html"
+[auth.email.template.recovery]
+subject = "SkiSquad – kod do zmiany hasła"
+content_path = "./supabase/templates/recovery.html"
+[functions.push]
+verify_jwt = false
